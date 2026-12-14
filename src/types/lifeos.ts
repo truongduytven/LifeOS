@@ -94,6 +94,62 @@ export interface VaultItem {
   updatedAt: string;
 }
 
+export type EmailProvider = 'gmail' | 'google_workspace' | 'imap';
+export type EmailImportance = 'urgent' | 'important' | 'normal' | 'low';
+export type EmailRuleType =
+  | 'vip_sender'
+  | 'vip_domain'
+  | 'keyword'
+  | 'ignore_sender'
+  | 'ignore_domain';
+
+export interface EmailAccount {
+  id: number;
+  label: string;
+  emailAddress: string;
+  provider: EmailProvider;
+  imapHost: string;
+  imapPort: number;
+  imapSecure: boolean;
+  isActive: boolean;
+  lastSyncedAt: string | null;
+  lastSyncStatus: 'idle' | 'ok' | 'error';
+  lastSyncError: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EmailItem {
+  id: number;
+  accountId: number;
+  accountLabel?: string;
+  accountEmail?: string;
+  accountProvider?: EmailProvider;
+  messageId: string;
+  senderName: string;
+  senderEmail: string;
+  subject: string;
+  summary: string;
+  importance: EmailImportance;
+  importanceReason: string;
+  category: string;
+  originalUrl: string;
+  receivedAt: string;
+  receivedDate: string;
+  isHandled: boolean;
+  linkedTaskId: number | null;
+  createdAt: string;
+}
+
+export interface EmailRule {
+  id: number;
+  ruleType: EmailRuleType;
+  pattern: string;
+  targetImportance: 'urgent' | 'important' | 'low';
+  note: string;
+  createdAt: string;
+}
+
 export interface DashboardStats {
   tasksTotal: number;
   tasksDone: number;
@@ -104,6 +160,8 @@ export interface DashboardStats {
   documentsCount: number;
   vaultCount: number;
   timelineCount: number;
+  importantEmailsTodayCount: number;
+  importantEmailsToday: EmailItem[];
   recentTasks: Task[];
   recentNotes: Note[];
   upcomingTimeline: TimelineEvent[];

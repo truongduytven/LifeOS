@@ -7,7 +7,71 @@ import {
   DocumentItem,
   VaultItem,
   SubTask,
+  EmailAccount,
+  EmailItem,
+  EmailRule,
+  EmailProvider,
+  EmailImportance,
+  EmailRuleType,
 } from '@/types/lifeos';
+
+export const CREATE_EMAIL_TABLES_SQL = `
+CREATE TABLE IF NOT EXISTS email_accounts (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  label VARCHAR(120) NOT NULL,
+  email_address VARCHAR(255) NOT NULL,
+  provider VARCHAR(50) DEFAULT 'gmail',
+  imap_host VARCHAR(255) NOT NULL DEFAULT 'imap.gmail.com',
+  imap_port INTEGER NOT NULL DEFAULT 993,
+  imap_secure BOOLEAN DEFAULT true,
+  encrypted_password TEXT NOT NULL,
+  is_active BOOLEAN DEFAULT true,
+  last_synced_at TIMESTAMP WITH TIME ZONE,
+  last_sync_status VARCHAR(50) DEFAULT 'idle',
+  last_sync_error TEXT DEFAULT '',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (user_id, email_address)
+);
+
+CREATE TABLE IF NOT EXISTS emails (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  account_id INTEGER REFERENCES email_accounts(id) ON DELETE CASCADE,
+  message_id VARCHAR(500) NOT NULL,
+  sender_name VARCHAR(255) DEFAULT '',
+  sender_email VARCHAR(255) DEFAULT '',
+  subject VARCHAR(500) NOT NULL,
+  summary TEXT DEFAULT '',
+  importance VARCHAR(30) DEFAULT 'normal',
+  importance_reason TEXT DEFAULT '',
+  category VARCHAR(60) DEFAULT 'general',
+  original_url TEXT DEFAULT '',
+  received_at TIMESTAMP WITH TIME ZONE NOT NULL,
+  received_date VARCHAR(10) NOT NULL,
+  is_handled BOOLEAN DEFAULT false,
+  linked_task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (account_id, message_id)
+);
+
+CREATE TABLE IF NOT EXISTS email_rules (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  rule_type VARCHAR(30) NOT NULL,
+  pattern VARCHAR(255) NOT NULL,
+  target_importance VARCHAR(30) DEFAULT 'important',
+  note VARCHAR(255) DEFAULT '',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_accounts_user_id ON email_accounts(user_id);
+CREATE INDEX IF NOT EXISTS idx_emails_user_date ON emails(user_id, received_date DESC);
+CREATE INDEX IF NOT EXISTS idx_emails_user_importance ON emails(user_id, importance);
+CREATE INDEX IF NOT EXISTS idx_emails_account_id ON emails(account_id);
+CREATE INDEX IF NOT EXISTS idx_email_rules_user_id ON email_rules(user_id);
+`;
 
 export const CREATE_TABLES_SQL = `
 CREATE TABLE IF NOT EXISTS users (
@@ -117,7 +181,7 @@ CREATE INDEX IF NOT EXISTS idx_articles_user_id ON articles(user_id);
 CREATE INDEX IF NOT EXISTS idx_articles_slug ON articles(slug);
 CREATE INDEX IF NOT EXISTS idx_documents_user_id ON documents(user_id);
 CREATE INDEX IF NOT EXISTS idx_vault_items_user_id ON vault_items(user_id);
-`;
+` + CREATE_EMAIL_TABLES_SQL;
 
 function parseJsonArray<T>(val: any, fallback: T[] = []): T[] {
   if (Array.isArray(val)) return val;
@@ -259,5 +323,60 @@ export function mapVaultItemRow(row: any): VaultItem {
     isFavorite: Boolean(row.is_favorite),
     createdAt: formatDate(row.created_at),
     updatedAt: formatDate(row.updated_at),
+  };
+}
+
+export function mapEmailAccountRow(row: any): EmailAccount {
+  return {
+    id: Number(row.id),
+    label: String(row.label || ''),
+    emailAddress: String(row.email_address || ''),
+    provider: (row.provider || 'gmail') as EmailProvider,
+    imapHost: String(row.imap_host || 'imap.gmail.com'),
+    imapPort: Number(row.imap_port || 993),
+    imapSecure: row.imap_secure !== false,
+    isActive: row.is_active !== false,
+    lastSyncedAt: formatDateNullable(row.last_synced_at),
+    lastSyncStatus: (row.last_sync_status || 'idle') as 'idle' | 'ok' | 'error',
+    lastSyncError: String(row.last_sync_error || ''),
+    createdAt: formatDate(row.created_at),
+    updatedAt: formatDate(row.updated_at),
+  };
+}
+
+export function mapEmailItemRow(row: any): EmailItem {
+  return {
+    id: Number(row.id),
+    accountId: Number(row.account_id),
+    accountLabel: row.account_label ? String(row.account_label) : undefined,
+    accountEmail: row.account_email ? String(row.account_email) : undefined,
+    accountProvider: row.account_provider
+      ? (String(row.account_provider) as EmailProvider)
+      : undefined,
+    messageId: String(row.message_id || ''),
+    senderName: String(row.sender_name || ''),
+    senderEmail: String(row.sender_email || ''),
+    subject: String(row.subject || '(Không có tiêu đề)'),
+    summary: String(row.summary || ''),
+    importance: (row.importance || 'normal') as EmailImportance,
+    importanceReason: String(row.importance_reason || ''),
+    category: String(row.category || 'general'),
+    originalUrl: String(row.original_url || ''),
+    receivedAt: formatDate(row.received_at),
+    receivedDate: String(row.received_date || ''),
+    isHandled: Boolean(row.is_handled),
+    linkedTaskId: row.linked_task_id ? Number(row.linked_task_id) : null,
+    createdAt: formatDate(row.created_at),
+  };
+}
+
+export function mapEmailRuleRow(row: any): EmailRule {
+  return {
+    id: Number(row.id),
+    ruleType: row.rule_type as EmailRuleType,
+    pattern: String(row.pattern || ''),
+    targetImportance: (row.target_importance || 'important') as 'urgent' | 'important' | 'low',
+    note: String(row.note || ''),
+    createdAt: formatDate(row.created_at),
   };
 }

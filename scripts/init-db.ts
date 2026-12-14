@@ -139,6 +139,62 @@ CREATE INDEX IF NOT EXISTS idx_articles_user_id ON articles(user_id);
 CREATE INDEX IF NOT EXISTS idx_articles_slug ON articles(slug);
 CREATE INDEX IF NOT EXISTS idx_documents_user_id ON documents(user_id);
 CREATE INDEX IF NOT EXISTS idx_vault_items_user_id ON vault_items(user_id);
+
+CREATE TABLE IF NOT EXISTS email_accounts (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  label VARCHAR(120) NOT NULL,
+  email_address VARCHAR(255) NOT NULL,
+  provider VARCHAR(50) DEFAULT 'gmail',
+  imap_host VARCHAR(255) NOT NULL DEFAULT 'imap.gmail.com',
+  imap_port INTEGER NOT NULL DEFAULT 993,
+  imap_secure BOOLEAN DEFAULT true,
+  encrypted_password TEXT NOT NULL,
+  is_active BOOLEAN DEFAULT true,
+  last_synced_at TIMESTAMP WITH TIME ZONE,
+  last_sync_status VARCHAR(50) DEFAULT 'idle',
+  last_sync_error TEXT DEFAULT '',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (user_id, email_address)
+);
+
+CREATE TABLE IF NOT EXISTS emails (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  account_id INTEGER REFERENCES email_accounts(id) ON DELETE CASCADE,
+  message_id VARCHAR(500) NOT NULL,
+  sender_name VARCHAR(255) DEFAULT '',
+  sender_email VARCHAR(255) DEFAULT '',
+  subject VARCHAR(500) NOT NULL,
+  summary TEXT DEFAULT '',
+  importance VARCHAR(30) DEFAULT 'normal',
+  importance_reason TEXT DEFAULT '',
+  category VARCHAR(60) DEFAULT 'general',
+  original_url TEXT DEFAULT '',
+  received_at TIMESTAMP WITH TIME ZONE NOT NULL,
+  received_date VARCHAR(10) NOT NULL,
+  is_handled BOOLEAN DEFAULT false,
+  linked_task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (account_id, message_id)
+);
+
+CREATE TABLE IF NOT EXISTS email_rules (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  rule_type VARCHAR(30) NOT NULL,
+  pattern VARCHAR(255) NOT NULL,
+  target_importance VARCHAR(30) DEFAULT 'important',
+  note VARCHAR(255) DEFAULT '',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_accounts_user_id ON email_accounts(user_id);
+CREATE INDEX IF NOT EXISTS idx_emails_user_date ON emails(user_id, received_date DESC);
+CREATE INDEX IF NOT EXISTS idx_emails_user_importance ON emails(user_id, importance);
+CREATE INDEX IF NOT EXISTS idx_emails_account_id ON emails(account_id);
+CREATE INDEX IF NOT EXISTS idx_email_rules_user_id ON email_rules(user_id);
 `;
 
 async function main() {

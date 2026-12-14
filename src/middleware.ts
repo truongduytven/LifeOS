@@ -31,14 +31,15 @@ export async function middleware(request: NextRequest) {
 
   const secretKey = new TextEncoder().encode(jwtSecret);
 
-  // Allow public routes
+  // Allow public routes (and cron endpoint which validates CRON_SECRET internally)
   const isPublicRoute =
     pathname === '/login' ||
     pathname === '/p' ||
     pathname.startsWith('/p/') ||
     pathname.startsWith('/api/auth/') ||
     pathname === '/api/articles/public' ||
-    pathname.startsWith('/api/articles/public/');
+    pathname.startsWith('/api/articles/public/') ||
+    (pathname === '/api/emails/sync' && Boolean(request.headers.get('authorization')));
 
   if (isPublicRoute) {
     // If authenticated user tries to visit /login, redirect to dashboard

@@ -1,5 +1,6 @@
 import { Pool, QueryResult, QueryResultRow } from 'pg';
 import {
+  CREATE_EMAIL_TABLES_SQL,
   mapUserRow,
   mapTaskRow,
   mapTimelineRow,
@@ -7,8 +8,29 @@ import {
   mapArticleRow,
   mapDocumentRow,
   mapVaultItemRow,
+  mapEmailAccountRow,
+  mapEmailItemRow,
+  mapEmailRuleRow,
 } from './schema';
-import { DashboardStats, User } from '@/types/lifeos';
+import { DashboardStats, EmailItem, User } from '@/types/lifeos';
+
+let emailTablesEnsured = false;
+
+export async function ensureEmailTables(): Promise<void> {
+  if (emailTablesEnsured) return;
+  await query(CREATE_EMAIL_TABLES_SQL);
+  emailTablesEnsured = true;
+}
+
+export function getVietnamDateString(date: Date = new Date()): string {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  return formatter.format(date);
+}
 
 declare global {
   // eslint-disable-next-line no-var
@@ -150,6 +172,40 @@ export async function getDashboardStats(userId: number): Promise<DashboardStats>
   );
   const upcomingTimeline = upcomingTimelineRes.rows.map(mapTimelineRow);
 
+  // 10. Important emails today
+  let importantEmailsTodayCount = 0;
+  let importantEmailsToday: EmailItem[] = [];
+  try {
+    await ensureEmailTables();
+    const todayVN = getVietnamDateString();
+    const emailCountRes = await query(
+      `SELECT COUNT(*)::int as total
+       FROM emails
+       WHERE user_id = $1
+         AND received_date = $2
+         AND importance IN ('urgent', 'important')`,
+      [userId, todayVN]
+    );
+    importantEmailsTodayCount = emailCountRes.rows[0]?.total ?? 0;
+
+    const emailsTodayRes = await query(
+      `SELECT e.*, a.label as account_label, a.email_address as account_email, a.provider as account_provider
+       FROM emails e
+       LEFT JOIN email_accounts a ON a.id = e.account_id
+       WHERE e.user_id = $1
+         AND e.received_date = $2
+         AND e.importance IN ('urgent', 'important')
+       ORDER BY
+         CASE e.importance WHEN 'urgent' THEN 1 WHEN 'important' THEN 2 ELSE 3 END,
+         e.received_at DESC
+       LIMIT 5`,
+      [userId, todayVN]
+    );
+    importantEmailsToday = emailsTodayRes.rows.map(mapEmailItemRow);
+  } catch (err) {
+    console.warn('Email stats skipped:', err);
+  }
+
   return {
     tasksTotal,
     tasksDone,
@@ -160,6 +216,8 @@ export async function getDashboardStats(userId: number): Promise<DashboardStats>
     documentsCount,
     vaultCount,
     timelineCount,
+    importantEmailsTodayCount,
+    importantEmailsToday,
     recentTasks,
     recentNotes,
     upcomingTimeline,
@@ -174,4 +232,7 @@ export {
   mapArticleRow,
   mapDocumentRow,
   mapVaultItemRow,
+  mapEmailAccountRow,
+  mapEmailItemRow,
+  mapEmailRuleRow,
 };

@@ -33,6 +33,13 @@ const NAV_ITEMS: NavItemConfig[] = [
     badge: null,
   },
   {
+    name: 'Email quan trọng',
+    href: '/emails',
+    icon3D: 'flag',
+    activeClasses: 'bg-white/85 dark:bg-sunset-950/70 text-sunset-800 dark:text-sunset-200 border-sunset-300/70 dark:border-sunset-600/60 shadow-[0_4px_14px_rgba(245,130,32,0.14),inset_0_1px_0_0_rgba(255,255,255,0.95)] dark:shadow-[0_4px_14px_rgba(0,0,0,0.35),inset_0_1px_0_0_rgba(255,255,255,0.15)] font-semibold',
+    badge: 'AI',
+  },
+  {
     name: 'Công việc & Checklist',
     href: '/tasks',
     icon3D: 'tick',

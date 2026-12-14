@@ -13,6 +13,8 @@ import {
   Circle,
   ChevronRight,
   Loader2,
+  Mail,
+  ExternalLink,
 } from 'lucide-react';
 import LifeOSCoreScene from '@/components/three/LifeOSCoreScene';
 import Icon3D from '@/components/ui/Icon3D';
@@ -46,6 +48,21 @@ export default function DashboardView() {
 
   useEffect(() => {
     fetchStats();
+    // Auto-check new emails in background when opening dashboard (throttled to every 15 mins)
+    fetch('/api/emails/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ minIntervalMinutes: 15 }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && data.totalInserted > 0) {
+          fetchStats();
+        }
+      })
+      .catch(() => {
+        // Silent background sync
+      });
   }, []);
 
   const handleToggleTask = async (task: Task) => {
@@ -350,8 +367,113 @@ export default function DashboardView() {
 
       {/* 3. Main Dashboard Panels: Tasks & Notes / Timeline */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column (2 Cols): Quick Tasks & Checklist */}
+        {/* Left Column (2 Cols): Important Emails Today + Quick Tasks & Checklist */}
         <div className="lg:col-span-2 space-y-6">
+          {/* Important Emails Today Card */}
+          <GlassCard tilt={false} glowColor="sunset" padding="p-5 sm:p-6">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <Icon3D name="flag" size={32} />
+                <div className="min-w-0">
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white truncate">
+                    Email quan trọng hôm nay
+                    {!loading && (stats?.importantEmailsTodayCount ?? 0) > 0 && (
+                      <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
+                        {stats?.importantEmailsTodayCount}
+                      </span>
+                    )}
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    Lọc tự động lúc 5h00 sáng và khi bạn mở LifeOS
+                  </p>
+                </div>
+              </div>
+
+              <Link
+                href="/emails"
+                className="text-xs text-[#1E5AA8] dark:text-sky-400 hover:text-[#164584] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ml-2"
+              >
+                <span>Xem theo ngày</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            {loading ? (
+              <div className="py-6 flex items-center justify-center text-slate-400 gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-[#1E5AA8]" />
+                <span className="text-xs">Đang tải email quan trọng hôm nay...</span>
+              </div>
+            ) : !stats?.importantEmailsToday || stats.importantEmailsToday.length === 0 ? (
+              <div className="text-center py-6 px-4 rounded-2xl bg-[#FAF3E3]/60 dark:bg-[#172A4A]/60 border border-dashed border-[#1E5AA8]/20 dark:border-slate-800">
+                <Mail className="w-7 h-7 text-slate-400 mx-auto mb-2" />
+                <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                  Chưa có email quan trọng nào hôm nay
+                </p>
+                <p className="text-xs text-slate-500 mt-1">
+                  Kết nối tài khoản Gmail / Google Workspace hoặc bấm quét trong mục Email
+                </p>
+                <Link
+                  href="/emails"
+                  className="inline-flex items-center gap-1.5 mt-3 px-3.5 py-1.5 rounded-xl bg-[#FAF3E3] dark:bg-[#172A4A] text-[#1E5AA8] dark:text-sky-300 text-xs font-semibold border border-[#1E5AA8]/25 dark:border-slate-700 hover:bg-[#F5E6C8] dark:hover:bg-[#1E5AA8]/30 transition-colors whitespace-nowrap"
+                >
+                  <span>Mở quản lý Email</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {stats.importantEmailsToday.map((email) => (
+                  <div
+                    key={email.id}
+                    className={`p-3.5 rounded-xl bg-white/80 dark:bg-[#172A4A]/70 border border-[#1E5AA8]/12 dark:border-white/10 ${
+                      email.importance === 'urgent'
+                        ? 'border-l-4 border-l-rose-500'
+                        : 'border-l-4 border-l-[#F58220]'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${
+                              email.importance === 'urgent'
+                                ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                                : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                            }`}
+                          >
+                            {email.importance === 'urgent' ? 'Khẩn cấp' : 'Quan trọng'}
+                          </span>
+                          {email.accountLabel && (
+                            <span className="text-[10px] font-medium text-[#1E5AA8] dark:text-sky-300">
+                              {email.accountLabel}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                          {email.subject}
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 mt-0.5">
+                          {email.summary}
+                        </p>
+                      </div>
+                      {email.originalUrl && (
+                        <a
+                          href={email.originalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-1.5 rounded-lg text-[#1E5AA8] dark:text-sky-300 hover:bg-[#1E5AA8]/10 shrink-0"
+                          title="Mở mail gốc"
+                        >
+                          <ExternalLink className="w-4 h-4" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </GlassCard>
+
           {/* Quick Task Check Card */}
           <GlassCard tilt={false} glowColor="sapphire" padding="p-5 sm:p-6">
             <div className="flex items-center justify-between mb-6">
