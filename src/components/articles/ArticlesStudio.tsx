@@ -1329,7 +1329,7 @@ function ArticleCard({
         </div>
 
         {/* Card Footer Actions */}
-        <div className="p-4 pt-2 border-t border-[#F5E6C8]/60 dark:border-slate-800 flex items-center justify-between gap-2">
+        <div className="mt-auto p-4 pt-3 border-t border-[#F5E6C8]/60 dark:border-slate-800 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onRead}

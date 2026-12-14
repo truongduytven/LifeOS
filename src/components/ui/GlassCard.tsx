@@ -132,7 +132,7 @@ export default function GlassCard({
       )}
 
       {/* Card Content */}
-      <div className="relative z-20 w-full min-w-0">{children}</div>
+      <div className="relative z-20 w-full h-full flex-1 flex flex-col min-w-0">{children}</div>
     </div>
   );
 }

@@ -606,7 +606,7 @@ export default function PublicArticlesDirectoryPage() {
                       </div>
 
                       {/* Card Footer */}
-                      <div className="px-5 py-3.5 border-t border-[#F5E6C8]/70 dark:border-slate-800/80 flex items-center justify-between gap-3">
+                      <div className="mt-auto px-5 py-3.5 border-t border-[#F5E6C8]/70 dark:border-slate-800/80 flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span className="w-7 h-7 rounded-full bg-[#FAF3E3] dark:bg-[#0B1528] border border-[#F5E6C8] dark:border-slate-700 flex items-center justify-center text-[#1E5AA8] dark:text-sky-300 font-bold text-xs shrink-0">
                             {authorInitial}
