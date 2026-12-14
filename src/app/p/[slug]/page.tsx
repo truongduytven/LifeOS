@@ -19,6 +19,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { Article } from '@/types/lifeos';
+import MarkdownRenderer from '@/components/articles/MarkdownRenderer';
 import Icon3D from '@/components/ui/Icon3D';
 
 type ReaderTheme = 'oled' | 'sepia' | 'paper';
@@ -438,38 +439,10 @@ export default function PublicArticlePage({
               lineHeight: 1.85,
             }}
           >
-            {article.content ? (
-              article.content.split('\n\n').map((paragraph, idx) => {
-                if (paragraph.startsWith('# ')) {
-                  return (
-                    <h1 key={idx} className="text-2xl sm:text-3xl font-bold mt-10 mb-4 text-[#1E5AA8] dark:text-sky-300 min-w-0 break-words">
-                      {paragraph.replace('# ', '')}
-                    </h1>
-                  );
-                }
-                if (paragraph.startsWith('## ')) {
-                  return (
-                    <h2 key={idx} className="text-xl sm:text-2xl font-bold mt-8 mb-3 text-[#1E5AA8] dark:text-sky-300 min-w-0 break-words">
-                      {paragraph.replace('## ', '')}
-                    </h2>
-                  );
-                }
-                if (paragraph.startsWith('> ')) {
-                  return (
-                    <blockquote key={idx} className="border-l-4 border-[#F58220] pl-4 py-1.5 italic my-5 opacity-90 min-w-0 break-words bg-black/5 dark:bg-white/5 rounded-r-xl">
-                      {paragraph.replace('> ', '')}
-                    </blockquote>
-                  );
-                }
-                return (
-                  <p key={idx} className="mb-6 whitespace-pre-line leading-relaxed min-w-0 break-words">
-                    {paragraph}
-                  </p>
-                );
-              })
-            ) : (
-              <p className="italic opacity-60">Chưa có nội dung cho bài viết này.</p>
-            )}
+            <MarkdownRenderer
+              content={article.content || ''}
+              isDarkTheme={theme === 'oled'}
+            />
           </article>
 
           {/* Tags */}

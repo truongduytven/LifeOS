@@ -27,6 +27,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import type { Article } from '@/types/lifeos';
+import MarkdownRenderer from '@/components/articles/MarkdownRenderer';
 import GlassCard from '@/components/ui/GlassCard';
 import Icon3D from '@/components/ui/Icon3D';
 
@@ -1060,50 +1061,12 @@ export default function ArticlesStudio() {
                         color: readerThemeStyles.bodyColor,
                       }}
                     >
-                      {readingArticle.content ? (
-                        readingArticle.content.split('\n\n').map((paragraph, pIdx) => {
-                          if (paragraph.startsWith('# ')) {
-                            return (
-                              <h1
-                                key={pIdx}
-                                className="text-2xl font-bold mt-8 mb-4"
-                                style={{ color: readerThemeStyles.headingColor }}
-                              >
-                                {paragraph.replace('# ', '')}
-                              </h1>
-                            );
-                          }
-                          if (paragraph.startsWith('## ')) {
-                            return (
-                              <h2
-                                key={pIdx}
-                                className="text-xl font-bold mt-6 mb-3"
-                                style={{ color: readerThemeStyles.headingColor }}
-                              >
-                                {paragraph.replace('## ', '')}
-                              </h2>
-                            );
-                          }
-                          if (paragraph.startsWith('> ')) {
-                            return (
-                              <blockquote
-                                key={pIdx}
-                                className="border-l-4 pl-4 py-1 italic my-4 opacity-90"
-                                style={{ borderColor: '#F58220' }}
-                              >
-                                {paragraph.replace('> ', '')}
-                              </blockquote>
-                            );
-                          }
-                          return (
-                            <p key={pIdx} className="mb-6 whitespace-pre-line leading-relaxed">
-                              {paragraph}
-                            </p>
-                          );
-                        })
-                      ) : (
-                        <p className="italic opacity-60">Chưa có nội dung cho bài viết này.</p>
-                      )}
+                      <MarkdownRenderer
+                        content={readingArticle.content || ''}
+                        headingColor={readerThemeStyles.headingColor}
+                        accentColor={readerThemeStyles.accentColor}
+                        isDarkTheme={readerTheme === 'oled'}
+                      />
                     </div>
 
                     {/* Article Footer & Status Action */}
