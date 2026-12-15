@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionFromRequest } from '@/lib/auth';
-import { query, mapTaskRow } from '@/db';
+import { ensureTaskGroupTables, query, mapTaskRow } from '@/db';
 
 export async function PATCH(
   request: NextRequest,
@@ -11,6 +11,8 @@ export async function PATCH(
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
+    await ensureTaskGroupTables();
 
     const { id } = await params;
     const taskId = parseInt(id, 10);
@@ -37,6 +39,12 @@ export async function PATCH(
     const dueDate = body.dueDate !== undefined ? (body.dueDate ? new Date(body.dueDate) : null) : currentTask.due_date;
     const tags = body.tags !== undefined ? JSON.stringify(Array.isArray(body.tags) ? body.tags : []) : JSON.stringify(currentTask.tags);
     const subtasks = body.subtasks !== undefined ? JSON.stringify(Array.isArray(body.subtasks) ? body.subtasks : []) : JSON.stringify(currentTask.subtasks);
+    const groupId =
+      body.groupId !== undefined
+        ? body.groupId === null || body.groupId === ''
+          ? null
+          : Number(body.groupId)
+        : currentTask.group_id;
 
     let completedAt = currentTask.completed_at;
     if (body.completedAt !== undefined) {
@@ -51,18 +59,20 @@ export async function PATCH(
 
     const updateRes = await query(
       `UPDATE tasks SET
-        title = $1,
-        description = $2,
-        status = $3,
-        priority = $4,
-        due_date = $5,
-        tags = $6,
-        subtasks = $7,
-        completed_at = $8,
+        group_id = $1,
+        title = $2,
+        description = $3,
+        status = $4,
+        priority = $5,
+        due_date = $6,
+        tags = $7,
+        subtasks = $8,
+        completed_at = $9,
         updated_at = NOW()
-      WHERE id = $9 AND user_id = $10
+      WHERE id = $10 AND user_id = $11
       RETURNING *`,
       [
+        groupId,
         title,
         description,
         status,
@@ -96,6 +106,8 @@ export async function DELETE(
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
+    await ensureTaskGroupTables();
 
     const { id } = await params;
     const taskId = parseInt(id, 10);

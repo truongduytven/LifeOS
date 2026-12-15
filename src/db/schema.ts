@@ -1,6 +1,7 @@
 import {
   User,
   Task,
+  TaskGroup,
   TimelineEvent,
   Note,
   Article,
@@ -14,6 +15,23 @@ import {
   EmailImportance,
   EmailRuleType,
 } from '@/types/lifeos';
+
+export const CREATE_TASK_GROUPS_SQL = `
+CREATE TABLE IF NOT EXISTS task_groups (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  name VARCHAR(120) NOT NULL,
+  description TEXT DEFAULT '',
+  color VARCHAR(30) DEFAULT '#1E5AA8',
+  position INTEGER DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS group_id INTEGER REFERENCES task_groups(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_task_groups_user_id ON task_groups(user_id);
+CREATE INDEX IF NOT EXISTS idx_tasks_group_id ON tasks(group_id);
+`;
 
 export const CREATE_EMAIL_TABLES_SQL = `
 CREATE TABLE IF NOT EXISTS email_accounts (
@@ -181,7 +199,7 @@ CREATE INDEX IF NOT EXISTS idx_articles_user_id ON articles(user_id);
 CREATE INDEX IF NOT EXISTS idx_articles_slug ON articles(slug);
 CREATE INDEX IF NOT EXISTS idx_documents_user_id ON documents(user_id);
 CREATE INDEX IF NOT EXISTS idx_vault_items_user_id ON vault_items(user_id);
-` + CREATE_EMAIL_TABLES_SQL;
+` + CREATE_TASK_GROUPS_SQL + CREATE_EMAIL_TABLES_SQL;
 
 function parseJsonArray<T>(val: any, fallback: T[] = []): T[] {
   if (Array.isArray(val)) return val;
@@ -232,9 +250,22 @@ export function mapUserRow(row: any): User {
   };
 }
 
+export function mapTaskGroupRow(row: any): TaskGroup {
+  return {
+    id: Number(row.id),
+    name: String(row.name || ''),
+    description: String(row.description || ''),
+    color: String(row.color || '#1E5AA8'),
+    position: Number(row.position || 0),
+    createdAt: formatDate(row.created_at),
+    updatedAt: formatDate(row.updated_at),
+  };
+}
+
 export function mapTaskRow(row: any): Task {
   return {
     id: Number(row.id),
+    groupId: row.group_id !== null && row.group_id !== undefined ? Number(row.group_id) : null,
     title: String(row.title),
     description: String(row.description || ''),
     status: row.status as 'todo' | 'in_progress' | 'done',

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionFromRequest } from '@/lib/auth';
-import { query, mapTaskRow } from '@/db';
+import { ensureTaskGroupTables, query, mapTaskRow } from '@/db';
 
 export async function GET(request: NextRequest) {
   try {
@@ -9,13 +9,23 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    await ensureTaskGroupTables();
+
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status');
     const priority = searchParams.get('priority');
     const tag = searchParams.get('tag');
+    const groupId = searchParams.get('groupId');
 
     let sql = 'SELECT * FROM tasks WHERE user_id = $1';
     const params: any[] = [session.userId];
+
+    if (groupId === 'none') {
+      sql += ` AND group_id IS NULL`;
+    } else if (groupId && /^\d+$/.test(groupId)) {
+      params.push(Number(groupId));
+      sql += ` AND group_id = $${params.length}`;
+    }
 
     if (status) {
       params.push(status);
@@ -64,6 +74,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    await ensureTaskGroupTables();
+
     const body = await request.json();
     const {
       title,
@@ -73,6 +85,7 @@ export async function POST(request: NextRequest) {
       dueDate = null,
       tags = [],
       subtasks = [],
+      groupId = null,
     } = body;
 
     if (!title || typeof title !== 'string' || !title.trim()) {
@@ -82,15 +95,21 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const parsedGroupId =
+      groupId !== null && groupId !== undefined && groupId !== '' && !Number.isNaN(Number(groupId))
+        ? Number(groupId)
+        : null;
+
     const completedAt = status === 'done' ? new Date().toISOString() : null;
 
     const res = await query(
       `INSERT INTO tasks (
-        user_id, title, description, status, priority, due_date, tags, subtasks, completed_at, created_at, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())
+        user_id, group_id, title, description, status, priority, due_date, tags, subtasks, completed_at, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())
       RETURNING *`,
       [
         session.userId,
+        parsedGroupId,
         title.trim(),
         description,
         status,

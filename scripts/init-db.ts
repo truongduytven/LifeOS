@@ -132,6 +132,21 @@ CREATE TABLE IF NOT EXISTS vault_items (
 
 CREATE INDEX IF NOT EXISTS idx_tasks_user_id ON tasks(user_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
+
+CREATE TABLE IF NOT EXISTS task_groups (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  name VARCHAR(120) NOT NULL,
+  description TEXT DEFAULT '',
+  color VARCHAR(30) DEFAULT '#1E5AA8',
+  position INTEGER DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS group_id INTEGER REFERENCES task_groups(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_task_groups_user_id ON task_groups(user_id);
+CREATE INDEX IF NOT EXISTS idx_tasks_group_id ON tasks(group_id);
 CREATE INDEX IF NOT EXISTS idx_timeline_events_user_id ON timeline_events(user_id);
 CREATE INDEX IF NOT EXISTS idx_timeline_events_date ON timeline_events(event_date);
 CREATE INDEX IF NOT EXISTS idx_notes_user_id ON notes(user_id);

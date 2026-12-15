@@ -1,9 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
-  CheckSquare,
   Plus,
   Trash2,
   Edit3,
@@ -14,110 +12,146 @@ import {
   Clock,
   AlertTriangle,
   Kanban as KanbanIcon,
-  ListTodo,
+  FolderKanban,
+  FolderPlus,
   ChevronDown,
-  ChevronUp,
+  ChevronRight,
   X,
-  ArrowRight,
   Flame,
   Check,
   RefreshCw,
+  Layers,
+  ListChecks,
+  Loader2,
 } from 'lucide-react';
-import type { Task, SubTask } from '@/types/lifeos';
+import type { Task, TaskGroup, SubTask } from '@/types/lifeos';
+import GlassCard from '@/components/ui/GlassCard';
+import Icon3D from '@/components/ui/Icon3D';
 import ResponsiveModal from '@/components/ui/ResponsiveModal';
 
-// Helper for class merging
-function cn(...classes: (string | boolean | undefined | null)[]) {
-  return classes.filter(Boolean).join(' ');
-}
+const GROUP_COLORS = [
+  { name: 'Xanh Sapphire', value: '#1E5AA8' },
+  { name: 'Cam Sunset', value: '#F58220' },
+  { name: 'Xanh lá', value: '#10B981' },
+  { name: 'Tím Indigo', value: '#6366F1' },
+  { name: 'Đỏ Rose', value: '#F43F5E' },
+  { name: 'Xanh Cyan', value: '#06B6D4' },
+  { name: 'Vàng Amber', value: '#D97706' },
+  { name: 'Xám Slate', value: '#64748B' },
+];
 
-// Vietnamese relative date helper
-function formatRelativeDueDate(dueDateStr: string | null): { text: string; isOverdue: boolean; isToday: boolean } {
-  if (!dueDateStr) return { text: '', isOverdue: false, isToday: false };
+const SUGGESTED_GROUPS = [
+  { name: 'Công việc', description: 'Nhiệm vụ hàng ngày và dự án công ty', color: '#1E5AA8' },
+  { name: 'Cá nhân', description: 'Việc cá nhân, sức khỏe và tài chính', color: '#F58220' },
+  { name: 'Học tập & Phát triển', description: 'Kỹ năng, sách và khóa học', color: '#10B981' },
+];
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const due = new Date(dueDateStr);
-  const dueDay = new Date(due.getFullYear(), due.getMonth(), due.getDate());
-
-  const diffTime = dueDay.getTime() - today.getTime();
-  const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
-
-  const dayFormatted = `${due.getDate().toString().padStart(2, '0')}/${(due.getMonth() + 1).toString().padStart(2, '0')}/${due.getFullYear()}`;
-
-  if (diffDays < 0) {
-    return {
-      text: `Quá hạn ${Math.abs(diffDays)} ngày (${dayFormatted})`,
-      isOverdue: true,
-      isToday: false,
-    };
-  } else if (diffDays === 0) {
-    return { text: `Hôm nay (${dayFormatted})`, isOverdue: false, isToday: true };
-  } else if (diffDays === 1) {
-    return { text: `Ngày mai (${dayFormatted})`, isOverdue: false, isToday: false };
-  } else if (diffDays <= 7) {
-    return { text: `Còn ${diffDays} ngày (${dayFormatted})`, isOverdue: false, isToday: false };
-  } else {
-    return { text: dayFormatted, isOverdue: false, isToday: false };
-  }
-}
-
-// Brand-Harmonious Priority badge mapping with full Dark Mode support
 const PRIORITY_CONFIG = {
   urgent: {
     label: 'Khẩn cấp',
-    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/60 shadow-xs whitespace-nowrap shrink-0',
-    indicator: 'bg-rose-500',
+    badgeClass:
+      'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/60',
     icon: Flame,
   },
   high: {
     label: 'Cao',
-    badgeClass: 'bg-[#FFF7ED] text-[#F58220] border-[#F58220]/30 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/50 shadow-xs whitespace-nowrap shrink-0',
-    indicator: 'bg-[#F58220]',
+    badgeClass:
+      'bg-[#FFF7ED] text-[#F58220] border-[#F58220]/30 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/50',
     icon: AlertTriangle,
   },
   medium: {
     label: 'Trung bình',
-    badgeClass: 'bg-[#EFF6FF] text-[#1E5AA8] border-[#1E5AA8]/30 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800/50 shadow-xs whitespace-nowrap shrink-0',
-    indicator: 'bg-[#1E5AA8]',
+    badgeClass:
+      'bg-[#EFF6FF] text-[#1E5AA8] border-[#1E5AA8]/30 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800/50',
     icon: Clock,
   },
   low: {
     label: 'Thấp',
-    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/50 shadow-xs whitespace-nowrap shrink-0',
-    indicator: 'bg-emerald-500',
+    badgeClass:
+      'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/50',
     icon: CheckCircle2,
   },
 };
 
+const STATUS_CONFIG = {
+  todo: {
+    label: 'Cần làm',
+    badgeClass:
+      'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+  },
+  in_progress: {
+    label: 'Đang làm',
+    badgeClass:
+      'bg-sky-50 text-[#1E5AA8] border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800',
+  },
+  done: {
+    label: 'Hoàn thành',
+    badgeClass:
+      'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800',
+  },
+};
+
+function formatRelativeDueDate(dueDateStr: string | null): {
+  text: string;
+  isOverdue: boolean;
+  isToday: boolean;
+} {
+  if (!dueDateStr) return { text: '', isOverdue: false, isToday: false };
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const due = new Date(dueDateStr);
+  const dueDay = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+  const diffDays = Math.round((dueDay.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  const formatted = `${due.getDate().toString().padStart(2, '0')}/${(due.getMonth() + 1)
+    .toString()
+    .padStart(2, '0')}/${due.getFullYear()}`;
+
+  if (diffDays < 0) {
+    return { text: `Quá hạn ${Math.abs(diffDays)} ngày (${formatted})`, isOverdue: true, isToday: false };
+  }
+  if (diffDays === 0) return { text: `Hôm nay (${formatted})`, isOverdue: false, isToday: true };
+  if (diffDays === 1) return { text: `Ngày mai (${formatted})`, isOverdue: false, isToday: false };
+  return { text: formatted, isOverdue: false, isToday: false };
+}
+
 export default function TaskManager() {
+  const [groups, setGroups] = useState<TaskGroup[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // View Mode: Checklist (Check task) vs Kanban
-  const [viewMode, setViewMode] = useState<'checklist' | 'kanban'>('checklist');
-
-  // Filters & Search
+  // View & Filters
+  const [viewMode, setViewMode] = useState<'grouped' | 'kanban'>('grouped');
+  const [selectedGroupFilter, setSelectedGroupFilter] = useState<'all' | 'none' | number>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'todo' | 'in_progress' | 'done'>('all');
   const [priorityFilter, setPriorityFilter] = useState<'all' | 'low' | 'medium' | 'high' | 'urgent'>('all');
-  const [selectedTag, setSelectedTag] = useState<string>('all');
+  const [hideDone, setHideDone] = useState(false);
 
-  // Quick-Add bar state
-  const [quickTitle, setQuickTitle] = useState('');
-  const [quickPriority, setQuickPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('medium');
-  const [quickDueDate, setQuickDueDate] = useState('');
-  const [isQuickAdding, setIsQuickAdding] = useState(false);
-
-  // Expanded subtasks drawer map (taskId -> boolean)
+  // Collapsed state per group key ('none' or String(groupId))
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  // Expanded subtasks per taskId
   const [expandedSubtasks, setExpandedSubtasks] = useState<Record<number, boolean>>({});
+  // Inline quick-add inputs per group key
+  const [inlineTitles, setInlineTitles] = useState<Record<string, string>>({});
+  const [inlinePriorities, setInlinePriorities] = useState<
+    Record<string, 'low' | 'medium' | 'high' | 'urgent'>
+  >({});
+  const [inlineAddingKey, setInlineAddingKey] = useState<string | null>(null);
 
-  // Modal State for Create / Edit
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  // Group Modal State
+  const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
+  const [editingGroupId, setEditingGroupId] = useState<number | null>(null);
+  const [groupName, setGroupName] = useState('');
+  const [groupDescription, setGroupDescription] = useState('');
+  const [groupColor, setGroupColor] = useState('#1E5AA8');
+  const [groupSaving, setGroupSaving] = useState(false);
+
+  // Task Modal State
+  const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<number | null>(null);
+  const [modalGroupId, setModalGroupId] = useState<string>('');
   const [modalTitle, setModalTitle] = useState('');
   const [modalDescription, setModalDescription] = useState('');
   const [modalStatus, setModalStatus] = useState<'todo' | 'in_progress' | 'done'>('todo');
@@ -129,23 +163,26 @@ export default function TaskManager() {
   const [modalSubtaskInput, setModalSubtaskInput] = useState('');
   const [modalSaving, setModalSaving] = useState(false);
 
-  // Fetch tasks
-  const fetchTasks = useCallback(async (isSilent = false) => {
+  const fetchAll = useCallback(async (isSilent = false) => {
     if (!isSilent) setLoading(true);
     setRefreshing(true);
     setError(null);
     try {
-      const res = await fetch('/api/tasks');
-      if (!res.ok) throw new Error('Không thể tải danh sách công việc');
-      const data = await res.json();
-      const list: Task[] = Array.isArray(data) ? data : data.tasks || [];
-      setTasks(list);
-    } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError('Lỗi kết nối máy chủ');
+      const [groupsRes, tasksRes] = await Promise.all([
+        fetch('/api/tasks/groups'),
+        fetch('/api/tasks'),
+      ]);
+      if (!groupsRes.ok || !tasksRes.ok) {
+        throw new Error('Không thể tải dữ liệu công việc và nhóm');
       }
+      const [groupsData, tasksData] = await Promise.all([
+        groupsRes.json(),
+        tasksRes.json(),
+      ]);
+      setGroups(Array.isArray(groupsData) ? groupsData : []);
+      setTasks(Array.isArray(tasksData) ? tasksData : tasksData.tasks || []);
+    } catch (err: any) {
+      setError(err?.message || 'Lỗi kết nối máy chủ');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -153,324 +190,279 @@ export default function TaskManager() {
   }, []);
 
   useEffect(() => {
-    fetchTasks();
-  }, [fetchTasks]);
+    fetchAll();
+  }, [fetchAll]);
 
-  // All unique tags extracted from tasks
-  const allTags = useMemo(() => {
-    const tagSet = new Set<string>();
-    tasks.forEach((t) => {
-      if (Array.isArray(t.tags)) {
-        t.tags.forEach((tag) => {
-          if (tag && typeof tag === 'string') tagSet.add(tag.trim());
-        });
-      }
-    });
-    return Array.from(tagSet);
-  }, [tasks]);
+  const groupMap = useMemo(() => {
+    const map = new Map<number, TaskGroup>();
+    for (const g of groups) map.set(g.id, g);
+    return map;
+  }, [groups]);
 
-  // Daily Metrics & Completion Stats
+  // Overall metrics
   const metrics = useMemo(() => {
     const total = tasks.length;
     const done = tasks.filter((t) => t.status === 'done').length;
     const inProgress = tasks.filter((t) => t.status === 'in_progress').length;
     const todo = tasks.filter((t) => t.status === 'todo').length;
-
-    // Overdue tasks that are not done
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
     const overdue = tasks.filter((t) => {
       if (t.status === 'done' || !t.dueDate) return false;
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const due = new Date(t.dueDate);
-      const dueDay = new Date(due.getFullYear(), due.getMonth(), due.getDate());
-      return dueDay.getTime() < today.getTime();
+      const d = new Date(t.dueDate);
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate()) < today;
     }).length;
-
     const rate = total > 0 ? Math.round((done / total) * 100) : 0;
     return { total, done, inProgress, todo, overdue, rate };
   }, [tasks]);
 
-  // Filtered Tasks
+  // Filtered tasks
   const filteredTasks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return tasks.filter((t) => {
-      // Search
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
-        const matchTitle = t.title.toLowerCase().includes(query);
-        const matchDesc = (t.description || '').toLowerCase().includes(query);
-        const matchTag = Array.isArray(t.tags) && t.tags.some((tag) => tag.toLowerCase().includes(query));
-        if (!matchTitle && !matchDesc && !matchTag) return false;
-      }
-      // Status
+      if (selectedGroupFilter === 'none' && t.groupId !== null) return false;
+      if (typeof selectedGroupFilter === 'number' && t.groupId !== selectedGroupFilter) return false;
       if (statusFilter !== 'all' && t.status !== statusFilter) return false;
-      // Priority
+      if (hideDone && t.status === 'done') return false;
       if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
-      // Tag
-      if (selectedTag !== 'all') {
-        if (!Array.isArray(t.tags) || !t.tags.includes(selectedTag)) return false;
+      if (q) {
+        const inTitle = t.title.toLowerCase().includes(q);
+        const inDesc = t.description.toLowerCase().includes(q);
+        const inTags = (t.tags || []).some((tag) => tag.toLowerCase().includes(q));
+        if (!inTitle && !inDesc && !inTags) return false;
       }
       return true;
     });
-  }, [tasks, searchQuery, statusFilter, priorityFilter, selectedTag]);
+  }, [tasks, selectedGroupFilter, statusFilter, hideDone, priorityFilter, searchQuery]);
 
-  // Toggle Task Completion (Optimistic)
-  const handleToggleTaskStatus = async (task: Task) => {
-    const isNowDone = task.status !== 'done';
-    const nextStatus: 'done' | 'todo' = isNowDone ? 'done' : 'todo';
-    const nextCompletedAt = isNowDone ? new Date().toISOString() : null;
-
-    // If marking as done, optionally complete all subtasks
-    const updatedSubtasks = isNowDone
-      ? task.subtasks.map((st) => ({ ...st, completed: true }))
-      : task.subtasks;
-
-    const previousTasks = [...tasks];
-
-    // Optimistic state update
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.id === task.id
-          ? {
-              ...t,
-              status: nextStatus,
-              completedAt: nextCompletedAt,
-              subtasks: updatedSubtasks,
-            }
-          : t
-      )
-    );
-
-    try {
-      const res = await fetch(`/api/tasks/${task.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          status: nextStatus,
-          completedAt: nextCompletedAt,
-          subtasks: updatedSubtasks,
-        }),
-      });
-      if (!res.ok) throw new Error('Cập nhật trạng thái thất bại');
-      const data = await res.json();
-      const updated: Task = data.task || data;
-      setTasks((prev) => prev.map((t) => (t.id === task.id ? updated : t)));
-    } catch (err: unknown) {
-      setTasks(previousTasks);
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError('Không thể lưu thay đổi');
-      }
+  // Counts per group (unfiltered so pills always show accurate totals)
+  const groupCounts = useMemo(() => {
+    const map = new Map<string, { total: number; done: number }>();
+    for (const t of tasks) {
+      const key = t.groupId !== null && groupMap.has(t.groupId) ? String(t.groupId) : 'none';
+      const cur = map.get(key) || { total: 0, done: 0 };
+      cur.total += 1;
+      if (t.status === 'done') cur.done += 1;
+      map.set(key, cur);
     }
-  };
+    return map;
+  }, [tasks, groupMap]);
 
-  // Toggle Subtask Completion (Optimistic)
-  const handleToggleSubtask = async (task: Task, subtaskId: string) => {
-    const previousTasks = [...tasks];
-    const newSubtasks = task.subtasks.map((st) =>
-      st.id === subtaskId ? { ...st, completed: !st.completed } : st
-    );
+  // Visible group sections for grouped view
+  const visibleSections = useMemo(() => {
+    const sections: {
+      key: string;
+      groupId: number | null;
+      name: string;
+      description: string;
+      color: string;
+      isUngrouped: boolean;
+      items: Task[];
+      totalInGroup: number;
+      doneInGroup: number;
+    }[] = [];
 
-    const allCompleted = newSubtasks.length > 0 && newSubtasks.every((st) => st.completed);
-    const nextStatus = allCompleted ? 'done' : task.status;
-    const nextCompletedAt = allCompleted ? new Date().toISOString() : task.completedAt;
-
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.id === task.id
-          ? {
-              ...t,
-              subtasks: newSubtasks,
-              status: nextStatus,
-              completedAt: nextCompletedAt,
-            }
-          : t
-      )
-    );
-
-    try {
-      const res = await fetch(`/api/tasks/${task.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          subtasks: newSubtasks,
-          status: nextStatus,
-          completedAt: nextCompletedAt,
-        }),
+    const addGroupSection = (g: TaskGroup) => {
+      const items = filteredTasks.filter((t) => t.groupId === g.id);
+      const counts = groupCounts.get(String(g.id)) || { total: 0, done: 0 };
+      sections.push({
+        key: String(g.id),
+        groupId: g.id,
+        name: g.name,
+        description: g.description,
+        color: g.color || '#1E5AA8',
+        isUngrouped: false,
+        items,
+        totalInGroup: counts.total,
+        doneInGroup: counts.done,
       });
-      if (!res.ok) throw new Error('Không thể lưu việc phụ');
-      const data = await res.json();
-      const updated: Task = data.task || data;
-      setTasks((prev) => prev.map((t) => (t.id === task.id ? updated : t)));
-    } catch (err: unknown) {
-      setTasks(previousTasks);
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError('Không thể cập nhật danh sách phụ');
-      }
-    }
-  };
-
-  // Quick Inline Add Subtask from task item
-  const handleAddInlineSubtask = async (task: Task, subtaskTitle: string) => {
-    if (!subtaskTitle.trim()) return;
-
-    const newSub: SubTask = {
-      id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      title: subtaskTitle.trim(),
-      completed: false,
     };
 
-    const newSubtasks = [...task.subtasks, newSub];
-    const previousTasks = [...tasks];
-
-    setTasks((prev) =>
-      prev.map((t) => (t.id === task.id ? { ...t, subtasks: newSubtasks } : t))
-    );
-
-    try {
-      const res = await fetch(`/api/tasks/${task.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subtasks: newSubtasks }),
+    if (selectedGroupFilter === 'all') {
+      groups.forEach(addGroupSection);
+      const ungroupedItems = filteredTasks.filter(
+        (t) => t.groupId === null || !groupMap.has(t.groupId)
+      );
+      const ungroupedCounts = groupCounts.get('none') || { total: 0, done: 0 };
+      if (ungroupedCounts.total > 0 || groups.length === 0) {
+        sections.push({
+          key: 'none',
+          groupId: null,
+          name: 'Chưa phân nhóm',
+          description: 'Các công việc chưa được gán vào nhóm cụ thể',
+          color: '#64748B',
+          isUngrouped: true,
+          items: ungroupedItems,
+          totalInGroup: ungroupedCounts.total,
+          doneInGroup: ungroupedCounts.done,
+        });
+      }
+    } else if (selectedGroupFilter === 'none') {
+      const ungroupedItems = filteredTasks.filter(
+        (t) => t.groupId === null || !groupMap.has(t.groupId)
+      );
+      const ungroupedCounts = groupCounts.get('none') || { total: 0, done: 0 };
+      sections.push({
+        key: 'none',
+        groupId: null,
+        name: 'Chưa phân nhóm',
+        description: 'Các công việc chưa được gán vào nhóm cụ thể',
+        color: '#64748B',
+        isUngrouped: true,
+        items: ungroupedItems,
+        totalInGroup: ungroupedCounts.total,
+        doneInGroup: ungroupedCounts.done,
       });
-      if (!res.ok) throw new Error('Không thể thêm việc phụ');
-      const data = await res.json();
-      const updated: Task = data.task || data;
-      setTasks((prev) => prev.map((t) => (t.id === task.id ? updated : t)));
-    } catch (err: unknown) {
-      setTasks(previousTasks);
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError('Lỗi thêm việc phụ');
-      }
+    } else {
+      const g = groupMap.get(selectedGroupFilter);
+      if (g) addGroupSection(g);
     }
+
+    return sections;
+  }, [groups, filteredTasks, selectedGroupFilter, groupCounts, groupMap]);
+
+  // --- Group CRUD ---
+  const openCreateGroupModal = () => {
+    setEditingGroupId(null);
+    setGroupName('');
+    setGroupDescription('');
+    setGroupColor('#1E5AA8');
+    setIsGroupModalOpen(true);
   };
 
-  // Delete Task
-  const handleDeleteTask = async (taskId: number) => {
-    if (!confirm('Bạn có chắc chắn muốn xóa công việc này không?')) return;
-
-    const previousTasks = [...tasks];
-    setTasks((prev) => prev.filter((t) => t.id !== taskId));
-
-    try {
-      const res = await fetch(`/api/tasks/${taskId}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Xóa công việc thất bại');
-    } catch (err: unknown) {
-      setTasks(previousTasks);
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError('Không thể xóa công việc');
-      }
-    }
+  const openEditGroupModal = (g: TaskGroup) => {
+    setEditingGroupId(g.id);
+    setGroupName(g.name);
+    setGroupDescription(g.description || '');
+    setGroupColor(g.color || '#1E5AA8');
+    setIsGroupModalOpen(true);
   };
 
-  // Change Task Status directly (for Kanban or Quick move)
-  const handleChangeStatus = async (taskId: number, newStatus: 'todo' | 'in_progress' | 'done') => {
-    const task = tasks.find((t) => t.id === taskId);
-    if (!task || task.status === newStatus) return;
-
-    const previousTasks = [...tasks];
-    const completedAt = newStatus === 'done' ? new Date().toISOString() : null;
-
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.id === taskId ? { ...t, status: newStatus, completedAt } : t
-      )
-    );
-
-    try {
-      const res = await fetch(`/api/tasks/${taskId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus, completedAt }),
-      });
-      if (!res.ok) throw new Error('Không thể chuyển trạng thái');
-      const data = await res.json();
-      const updated: Task = data.task || data;
-      setTasks((prev) => prev.map((t) => (t.id === taskId ? updated : t)));
-    } catch (err: unknown) {
-      setTasks(previousTasks);
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError('Lỗi khi cập nhật trạng thái');
-      }
-    }
-  };
-
-  // Quick Add Form Submit
-  const handleQuickAdd = async (e: React.FormEvent) => {
+  const handleSaveGroup = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!quickTitle.trim() || isQuickAdding) return;
-
-    setIsQuickAdding(true);
+    if (!groupName.trim()) return;
+    setGroupSaving(true);
     setError(null);
+    try {
+      const isEdit = editingGroupId !== null;
+      const res = await fetch(
+        isEdit ? `/api/tasks/groups/${editingGroupId}` : '/api/tasks/groups',
+        {
+          method: isEdit ? 'PATCH' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: groupName.trim(),
+            description: groupDescription.trim(),
+            color: groupColor,
+          }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || 'Không thể lưu nhóm');
 
-    const tempId = -Date.now();
-    const tempTask: Task = {
-      id: tempId,
-      title: quickTitle.trim(),
-      description: '',
-      status: 'todo',
-      priority: quickPriority,
-      dueDate: quickDueDate || null,
-      tags: [],
-      subtasks: [],
-      completedAt: null,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
+      if (isEdit) {
+        setGroups((prev) => prev.map((g) => (g.id === data.id ? data : g)));
+      } else {
+        setGroups((prev) => [...prev, data]);
+      }
+      setIsGroupModalOpen(false);
+    } catch (err: any) {
+      setError(err?.message || 'Lỗi lưu nhóm');
+    } finally {
+      setGroupSaving(false);
+    }
+  };
 
-    setTasks((prev) => [tempTask, ...prev]);
-    const originalTitle = quickTitle;
-    const originalDueDate = quickDueDate;
-    const originalPriority = quickPriority;
+  const handleQuickCreateSuggestedGroups = async () => {
+    setGroupSaving(true);
+    setError(null);
+    try {
+      const created: TaskGroup[] = [];
+      for (const preset of SUGGESTED_GROUPS) {
+        const res = await fetch('/api/tasks/groups', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(preset),
+        });
+        if (res.ok) {
+          created.push(await res.json());
+        }
+      }
+      if (created.length > 0) {
+        setGroups((prev) => [...prev, ...created]);
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Không thể tạo nhóm gợi ý');
+    } finally {
+      setGroupSaving(false);
+    }
+  };
 
-    setQuickTitle('');
-    setQuickDueDate('');
+  const handleDeleteGroup = async (g: TaskGroup) => {
+    if (
+      !window.confirm(
+        `Xóa nhóm "${g.name}"? Các công việc trong nhóm sẽ không bị mất mà chuyển về mục "Chưa phân nhóm".`
+      )
+    ) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/tasks/groups/${g.id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Không thể xóa nhóm');
+      setGroups((prev) => prev.filter((item) => item.id !== g.id));
+      setTasks((prev) =>
+        prev.map((t) => (t.groupId === g.id ? { ...t, groupId: null } : t))
+      );
+      if (selectedGroupFilter === g.id) setSelectedGroupFilter('all');
+    } catch (err: any) {
+      setError(err?.message || 'Lỗi xóa nhóm');
+    }
+  };
 
+  // --- Task CRUD ---
+  const handleInlineAddTask = async (
+    e: React.FormEvent,
+    groupKey: string,
+    groupId: number | null
+  ) => {
+    e.preventDefault();
+    const title = (inlineTitles[groupKey] || '').trim();
+    if (!title) return;
+    const priority = inlinePriorities[groupKey] || 'medium';
+
+    setInlineAddingKey(groupKey);
+    setError(null);
     try {
       const res = await fetch('/api/tasks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          title: originalTitle.trim(),
-          description: '',
+          title,
+          priority,
           status: 'todo',
-          priority: originalPriority,
-          dueDate: originalDueDate || null,
-          tags: [],
-          subtasks: [],
+          groupId,
         }),
       });
-
-      if (!res.ok) throw new Error('Không thể thêm công việc mới');
-      const data = await res.json();
-      const created: Task = data.task || data;
-
-      setTasks((prev) => prev.map((t) => (t.id === tempId ? created : t)));
-    } catch (err: unknown) {
-      setTasks((prev) => prev.filter((t) => t.id !== tempId));
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError('Thêm nhanh thất bại');
-      }
-      setQuickTitle(originalTitle);
-      setQuickDueDate(originalDueDate);
+      const created = await res.json();
+      if (!res.ok) throw new Error(created?.error || 'Không thể thêm công việc');
+      setTasks((prev) => [created, ...prev]);
+      setInlineTitles((prev) => ({ ...prev, [groupKey]: '' }));
+    } catch (err: any) {
+      setError(err?.message || 'Lỗi thêm công việc');
     } finally {
-      setIsQuickAdding(false);
+      setInlineAddingKey(null);
     }
   };
 
-  // Open Modal for Create or Edit
-  const openCreateModal = () => {
+  const openCreateTaskModal = (defaultGroupId: number | null = null) => {
     setEditingTaskId(null);
+    setModalGroupId(
+      defaultGroupId !== null
+        ? String(defaultGroupId)
+        : typeof selectedGroupFilter === 'number'
+        ? String(selectedGroupFilter)
+        : ''
+    );
     setModalTitle('');
     setModalDescription('');
     setModalStatus('todo');
@@ -480,969 +472,968 @@ export default function TaskManager() {
     setModalTagInput('');
     setModalSubtasks([]);
     setModalSubtaskInput('');
-    setIsModalOpen(true);
+    setIsTaskModalOpen(true);
   };
 
-  const openEditModal = (task: Task) => {
+  const openEditTaskModal = (task: Task) => {
     setEditingTaskId(task.id);
+    setModalGroupId(task.groupId !== null ? String(task.groupId) : '');
     setModalTitle(task.title);
     setModalDescription(task.description || '');
     setModalStatus(task.status);
     setModalPriority(task.priority);
-    setModalDueDate(task.dueDate ? task.dueDate.slice(0, 10) : '');
-    setModalTags(Array.isArray(task.tags) ? [...task.tags] : []);
+    setModalDueDate(task.dueDate ? new Date(task.dueDate).toISOString().slice(0, 10) : '');
+    setModalTags(Array.isArray(task.tags) ? task.tags : []);
     setModalTagInput('');
-    setModalSubtasks(Array.isArray(task.subtasks) ? [...task.subtasks] : []);
+    setModalSubtasks(Array.isArray(task.subtasks) ? task.subtasks : []);
     setModalSubtaskInput('');
-    setIsModalOpen(true);
+    setIsTaskModalOpen(true);
   };
 
-  // Subtask Management in Modal
-  const handleModalAddSubtask = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!modalSubtaskInput.trim()) return;
-
-    const newSub: SubTask = {
-      id: `sub-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      title: modalSubtaskInput.trim(),
-      completed: false,
-    };
-    setModalSubtasks((prev) => [...prev, newSub]);
-    setModalSubtaskInput('');
-  };
-
-  const handleModalRemoveSubtask = (subId: string) => {
-    setModalSubtasks((prev) => prev.filter((s) => s.id !== subId));
-  };
-
-  const handleModalToggleSubtask = (subId: string) => {
-    setModalSubtasks((prev) =>
-      prev.map((s) => (s.id === subId ? { ...s, completed: !s.completed } : s))
-    );
-  };
-
-  // Tag Management in Modal
-  const handleModalAddTag = () => {
-    const trimmed = modalTagInput.trim().replace(/^#/, '');
-    if (trimmed && !modalTags.includes(trimmed)) {
-      setModalTags((prev) => [...prev, trimmed]);
-    }
-    setModalTagInput('');
-  };
-
-  const handleModalRemoveTag = (tagToRemove: string) => {
-    setModalTags((prev) => prev.filter((t) => t !== tagToRemove));
-  };
-
-  // Save Modal Form (Create or Edit)
-  const handleSaveModal = async (e: React.FormEvent) => {
+  const handleSaveTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!modalTitle.trim() || modalSaving) return;
-
+    if (!modalTitle.trim()) return;
     setModalSaving(true);
     setError(null);
-
-    const completedAt =
-      modalStatus === 'done'
-        ? new Date().toISOString()
-        : editingTaskId
-        ? tasks.find((t) => t.id === editingTaskId)?.completedAt || null
-        : null;
-
-    const payload = {
-      title: modalTitle.trim(),
-      description: modalDescription.trim(),
-      status: modalStatus,
-      priority: modalPriority,
-      dueDate: modalDueDate ? new Date(modalDueDate).toISOString() : null,
-      tags: modalTags,
-      subtasks: modalSubtasks,
-      completedAt: modalStatus === 'done' ? completedAt : null,
-    };
-
     try {
-      if (editingTaskId) {
-        // Edit existing
-        const res = await fetch(`/api/tasks/${editingTaskId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        if (!res.ok) throw new Error('Không thể lưu cập nhật công việc');
-        const data = await res.json();
-        const updated: Task = data.task || data;
-        setTasks((prev) => prev.map((t) => (t.id === editingTaskId ? updated : t)));
+      const payload = {
+        groupId: modalGroupId ? Number(modalGroupId) : null,
+        title: modalTitle.trim(),
+        description: modalDescription.trim(),
+        status: modalStatus,
+        priority: modalPriority,
+        dueDate: modalDueDate ? new Date(`${modalDueDate}T23:59:59`).toISOString() : null,
+        tags: modalTags,
+        subtasks: modalSubtasks,
+      };
+      const isEdit = editingTaskId !== null;
+      const res = await fetch(isEdit ? `/api/tasks/${editingTaskId}` : '/api/tasks', {
+        method: isEdit ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const saved = await res.json();
+      if (!res.ok) throw new Error(saved?.error || 'Không thể lưu công việc');
+
+      if (isEdit) {
+        setTasks((prev) => prev.map((t) => (t.id === saved.id ? saved : t)));
       } else {
-        // Create new
-        const res = await fetch('/api/tasks', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        if (!res.ok) throw new Error('Không thể tạo công việc mới');
-        const data = await res.json();
-        const created: Task = data.task || data;
-        setTasks((prev) => [created, ...prev]);
+        setTasks((prev) => [saved, ...prev]);
       }
-      setIsModalOpen(false);
-      setEditingTaskId(null);
-    } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError('Lỗi khi lưu công việc');
-      }
+      setIsTaskModalOpen(false);
+    } catch (err: any) {
+      setError(err?.message || 'Lỗi lưu công việc');
     } finally {
       setModalSaving(false);
     }
   };
 
-  // Toggle Subtask expand/collapse for card
-  const toggleSubtasksExpanded = (taskId: number) => {
-    setExpandedSubtasks((prev) => ({
-      ...prev,
-      [taskId]: !prev[taskId],
-    }));
-  };
-
-  // HTML5 Drag and Drop handlers for Kanban
-  const handleDragStart = (e: React.DragEvent, taskId: number) => {
-    e.dataTransfer.setData('text/plain', String(taskId));
-    e.dataTransfer.effectAllowed = 'move';
-  };
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-  };
-
-  const handleDrop = (e: React.DragEvent, newStatus: 'todo' | 'in_progress' | 'done') => {
-    e.preventDefault();
-    const taskIdStr = e.dataTransfer.getData('text/plain');
-    const taskId = parseInt(taskIdStr, 10);
-    if (!isNaN(taskId)) {
-      handleChangeStatus(taskId, newStatus);
+  const handleUpdateTaskField = async (
+    task: Task,
+    patch: Partial<Pick<Task, 'status' | 'groupId' | 'subtasks'>>
+  ) => {
+    const prevTasks = tasks;
+    setTasks((cur) => cur.map((t) => (t.id === task.id ? { ...t, ...patch } : t)));
+    try {
+      const res = await fetch(`/api/tasks/${task.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) throw new Error('Cập nhật công việc thất bại');
+      const updated = await res.json();
+      setTasks((cur) => cur.map((t) => (t.id === updated.id ? updated : t)));
+    } catch (err: any) {
+      setTasks(prevTasks);
+      setError(err?.message || 'Lỗi cập nhật công việc');
     }
   };
 
-  return (
-    <div className="space-y-6">
-      {/* 1. Frosted Glass Summary Banner */}
-      <div className="rounded-3xl p-6 relative overflow-hidden bg-[#FFFCF7]/80 dark:bg-[#111F38]/80 backdrop-blur-xl saturate-160 border border-white/70 dark:border-white/10 shadow-[0_10px_30px_-5px_rgba(30,90,168,0.08),0_4px_12px_-2px_rgba(245,130,32,0.05),inset_0_1px_0_0_rgba(255,255,255,0.85)] dark:shadow-[0_12px_36px_0_rgba(0,0,0,0.45)]">
-        {/* Soft decorative luminous glow orbs */}
-        <div className="absolute -top-16 -right-16 w-64 h-64 bg-[#1E5AA8]/15 dark:bg-[#1E5AA8]/25 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-16 -left-16 w-64 h-64 bg-[#F58220]/20 dark:bg-[#F58220]/15 rounded-full blur-3xl pointer-events-none" />
+  const handleToggleTaskDone = (task: Task) => {
+    handleUpdateTaskField(task, { status: task.status === 'done' ? 'todo' : 'done' });
+  };
 
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10 w-full min-w-0">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 mb-2 flex-wrap">
-              <span className="text-xs uppercase font-mono tracking-widest text-[#1E5AA8] dark:text-sky-300 font-bold bg-[#1E5AA8]/10 dark:bg-blue-950/60 border border-[#1E5AA8]/20 dark:border-blue-800/50 px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0">
-                Năng suất & Thực thi
+  const handleCycleTaskStatus = (task: Task) => {
+    const next: Record<Task['status'], Task['status']> = {
+      todo: 'in_progress',
+      in_progress: 'done',
+      done: 'todo',
+    };
+    handleUpdateTaskField(task, { status: next[task.status] });
+  };
+
+  const handleToggleSubtask = (task: Task, subId: string) => {
+    const nextSubtasks = (task.subtasks || []).map((s) =>
+      s.id === subId ? { ...s, completed: !s.completed } : s
+    );
+    handleUpdateTaskField(task, { subtasks: nextSubtasks });
+  };
+
+  const handleDeleteTask = async (taskId: number) => {
+    const prev = tasks;
+    setTasks((cur) => cur.filter((t) => t.id !== taskId));
+    try {
+      const res = await fetch(`/api/tasks/${taskId}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Không thể xóa công việc');
+    } catch (err: any) {
+      setTasks(prev);
+      setError(err?.message || 'Lỗi xóa công việc');
+    }
+  };
+
+  // Modal helpers for tags & subtasks
+  const addModalTag = () => {
+    const cleaned = modalTagInput.trim().replace(/^#/, '');
+    if (cleaned && !modalTags.includes(cleaned)) {
+      setModalTags((prev) => [...prev, cleaned]);
+    }
+    setModalTagInput('');
+  };
+
+  const addModalSubtask = () => {
+    const cleaned = modalSubtaskInput.trim();
+    if (cleaned) {
+      setModalSubtasks((prev) => [
+        ...prev,
+        { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, title: cleaned, completed: false },
+      ]);
+      setModalSubtaskInput('');
+    }
+  };
+
+  const renderTaskRow = (task: Task, showGroupBadge = false) => {
+    const pConfig = PRIORITY_CONFIG[task.priority] || PRIORITY_CONFIG.medium;
+    const sConfig = STATUS_CONFIG[task.status] || STATUS_CONFIG.todo;
+    const dueInfo = formatRelativeDueDate(task.dueDate);
+    const subtasks = Array.isArray(task.subtasks) ? task.subtasks : [];
+    const doneSubtasks = subtasks.filter((s) => s.completed).length;
+    const isSubExpanded = Boolean(expandedSubtasks[task.id]);
+    const taskGroup = task.groupId !== null ? groupMap.get(task.groupId) : undefined;
+
+    return (
+      <div
+        key={task.id}
+        className={`group rounded-xl border transition-all p-3.5 ${
+          task.status === 'done'
+            ? 'bg-slate-50/70 dark:bg-[#0D1A30]/50 border-slate-200/70 dark:border-slate-800/70 opacity-75'
+            : 'bg-white/85 dark:bg-[#142442]/80 border-[#1E5AA8]/12 dark:border-white/10 hover:border-[#1E5AA8]/30 dark:hover:border-sky-500/30'
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          {/* Checkbox */}
+          <button
+            type="button"
+            onClick={() => handleToggleTaskDone(task)}
+            className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+              task.status === 'done'
+                ? 'bg-emerald-500 border-emerald-500 text-white'
+                : 'border-slate-300 dark:border-slate-600 hover:border-[#1E5AA8] dark:hover:border-sky-400'
+            }`}
+            title={task.status === 'done' ? 'Đánh dấu chưa xong' : 'Đánh dấu hoàn thành'}
+          >
+            {task.status === 'done' && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+          </button>
+
+          {/* Main content */}
+          <div className="flex-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`text-sm font-semibold break-words ${
+                  task.status === 'done'
+                    ? 'line-through text-slate-400 dark:text-slate-500'
+                    : 'text-slate-900 dark:text-white'
+                }`}
+              >
+                {task.title}
               </span>
-              <span className="w-1.5 h-1.5 rounded-full bg-[#F58220] shrink-0" />
-              <span className="text-xs text-slate-600 dark:text-slate-300 font-medium whitespace-nowrap shrink-0">Check-list & Kanban</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center gap-3 flex-wrap">
-              <img
-                src="/icons/3d/tick.png"
-                alt="Tasks"
-                className="w-8 h-8 sm:w-9 sm:h-9 object-contain drop-shadow-md hover:scale-110 hover:-rotate-3 transition-transform duration-300 shrink-0"
-              />
-              <span className="min-w-0 break-words">Quản lý Công việc & Checklist</span>
-              {refreshing && (
-                <RefreshCw className="w-5 h-5 text-[#1E5AA8] dark:text-sky-400 animate-spin shrink-0" />
+
+              <button
+                type="button"
+                onClick={() => handleCycleTaskStatus(task)}
+                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border cursor-pointer transition-opacity hover:opacity-80 ${sConfig.badgeClass}`}
+                title="Bấm để đổi trạng thái (Cần làm -> Đang làm -> Hoàn thành)"
+              >
+                {sConfig.label}
+              </button>
+
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${pConfig.badgeClass}`}
+              >
+                {pConfig.label}
+              </span>
+
+              {showGroupBadge && taskGroup && (
+                <span
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border border-current/20"
+                  style={{ color: taskGroup.color, backgroundColor: `${taskGroup.color}14` }}
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full"
+                    style={{ backgroundColor: taskGroup.color }}
+                  />
+                  {taskGroup.name}
+                </span>
               )}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1 max-w-xl min-w-0 break-words leading-relaxed">
-              Theo dõi tiến độ thời gian thực, quản lý checklist đa cấp độ, linh hoạt chuyển đổi giữa danh sách và bảng Kanban.
-            </p>
+            </div>
+
+            {task.description && (
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2 whitespace-pre-line">
+                {task.description}
+              </p>
+            )}
+
+            {/* Meta row: due date, subtasks, tags */}
+            <div className="flex flex-wrap items-center gap-2 mt-2">
+              {dueInfo.text && (
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md ${
+                    dueInfo.isOverdue && task.status !== 'done'
+                      ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300'
+                      : dueInfo.isToday
+                      ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300'
+                      : 'bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  <Calendar className="w-3 h-3" />
+                  {dueInfo.text}
+                </span>
+              )}
+
+              {subtasks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedSubtasks((prev) => ({ ...prev, [task.id]: !prev[task.id] }))
+                  }
+                  className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-[#FAF3E3] dark:bg-slate-800 text-[#1E5AA8] dark:text-sky-300 hover:opacity-80 cursor-pointer"
+                >
+                  <ListChecks className="w-3 h-3" />
+                  <span>
+                    {doneSubtasks}/{subtasks.length} mục con
+                  </span>
+                  {isSubExpanded ? (
+                    <ChevronDown className="w-3 h-3" />
+                  ) : (
+                    <ChevronRight className="w-3 h-3" />
+                  )}
+                </button>
+              )}
+
+              {(task.tags || []).map((tag) => (
+                <span
+                  key={tag}
+                  className="inline-flex items-center gap-0.5 text-[11px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300"
+                >
+                  #{tag}
+                </span>
+              ))}
+            </div>
+
+            {/* Inline Subtasks */}
+            {isSubExpanded && subtasks.length > 0 && (
+              <div className="mt-2.5 pl-2 border-l-2 border-[#1E5AA8]/20 dark:border-slate-700 space-y-1.5">
+                {subtasks.map((sub) => (
+                  <label
+                    key={sub.id}
+                    className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={sub.completed}
+                      onChange={() => handleToggleSubtask(task, sub.id)}
+                      className="rounded border-slate-300 text-[#1E5AA8] focus:ring-[#1E5AA8]"
+                    />
+                    <span className={sub.completed ? 'line-through text-slate-400' : ''}>
+                      {sub.title}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* Quick Metrics & 3D Icons Summary */}
-          <div className="flex items-center gap-3 sm:gap-4 flex-wrap shrink-0">
-            {/* Circular Progress Ring in Frosted Glass Container */}
-            <div className="flex items-center gap-3.5 bg-white/70 dark:bg-[#172A4A]/70 backdrop-blur-md border border-white/80 dark:border-white/10 rounded-2xl p-3 shadow-xs shrink-0">
-              <div className="relative w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center shrink-0">
-                <svg className="w-12 h-12 sm:w-14 sm:h-14 transform -rotate-90" viewBox="0 0 36 36">
-                  <path
-                    className="text-[#F5E6C8]/70 dark:text-slate-700/60"
-                    strokeWidth="3.4"
-                    stroke="currentColor"
-                    fill="none"
-                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                  />
-                  <motion.path
-                    className="text-[#F58220]"
-                    strokeDasharray={`${metrics.rate}, 100`}
-                    strokeWidth="3.4"
-                    strokeLinecap="round"
-                    stroke="currentColor"
-                    fill="none"
-                    initial={{ strokeDasharray: '0, 100' }}
-                    animate={{ strokeDasharray: `${metrics.rate}, 100` }}
-                    transition={{ duration: 0.8, ease: 'easeOut' }}
-                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                  />
-                </svg>
-                <div className="absolute text-center">
-                  <span className="text-xs font-bold text-[#1E5AA8] dark:text-sky-300 font-mono">{metrics.rate}%</span>
-                </div>
-              </div>
+          {/* Actions: Move group, Edit, Delete */}
+          <div className="flex items-center gap-1 shrink-0">
+            {groups.length > 0 && (
+              <select
+                value={task.groupId !== null ? String(task.groupId) : ''}
+                onChange={(e) =>
+                  handleUpdateTaskField(task, {
+                    groupId: e.target.value ? Number(e.target.value) : null,
+                  })
+                }
+                title="Chuyển nhóm"
+                className="hidden sm:block max-w-[120px] text-[11px] px-2 py-1 rounded-lg bg-slate-100/90 dark:bg-[#0D1A30] border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
+              >
+                <option value="">Chưa phân nhóm</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={String(g.id)}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            )}
 
-              <div>
-                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">Hoàn thành</div>
-                <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                  {metrics.done} <span className="text-xs text-slate-400 dark:text-slate-500 font-normal">/ {metrics.total} task</span>
-                </div>
-              </div>
-
-              <img
-                src="/icons/3d/chart.png"
-                alt="Progress"
-                className="w-8 h-8 object-contain ml-1 drop-shadow-xs hover:scale-110 hover:rotate-6 transition-transform duration-300 hidden sm:block shrink-0"
-              />
-            </div>
-
-            {/* Quick Stat Badges with 3D Icons */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="px-3 py-2 rounded-2xl bg-white/70 dark:bg-[#172A4A]/70 backdrop-blur-md border border-white/80 dark:border-white/10 text-center shadow-xs flex items-center gap-2 shrink-0">
-                <img
-                  src="/icons/3d/target.png"
-                  alt="In Progress"
-                  className="w-5 h-5 object-contain drop-shadow-2xs shrink-0"
-                />
-                <div className="text-left">
-                  <div className="text-[10px] text-[#1E5AA8] dark:text-sky-300 uppercase tracking-wider font-bold whitespace-nowrap">Đang làm</div>
-                  <div className="text-sm font-bold text-[#1E5AA8] dark:text-sky-300 leading-tight whitespace-nowrap">{metrics.inProgress}</div>
-                </div>
-              </div>
-
-              <div className="px-3 py-2 rounded-2xl bg-white/70 dark:bg-[#172A4A]/70 backdrop-blur-md border border-white/80 dark:border-white/10 text-center shadow-xs flex items-center gap-2 shrink-0">
-                <img
-                  src="/icons/3d/calendar.png"
-                  alt="To Do"
-                  className="w-5 h-5 object-contain drop-shadow-2xs shrink-0"
-                />
-                <div className="text-left">
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold whitespace-nowrap">Chờ làm</div>
-                  <div className="text-sm font-bold text-slate-700 dark:text-slate-200 leading-tight whitespace-nowrap">{metrics.todo}</div>
-                </div>
-              </div>
-
-              {metrics.overdue > 0 && (
-                <div className="px-3 py-2 rounded-2xl bg-rose-50/80 dark:bg-rose-950/60 backdrop-blur-md border border-rose-200 dark:border-rose-800/60 text-center shadow-xs flex items-center gap-2 shrink-0">
-                  <Flame className="w-4 h-4 text-rose-500 shrink-0" />
-                  <div className="text-left">
-                    <div className="text-[10px] text-rose-600 dark:text-rose-300 uppercase tracking-wider font-semibold whitespace-nowrap">Quá hạn</div>
-                    <div className="text-sm font-bold text-rose-700 dark:text-rose-300 leading-tight whitespace-nowrap">{metrics.overdue}</div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Create Task Button: Sunset Orange Primary CTA */}
             <button
-              onClick={openCreateModal}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#F58220] to-[#E06D0B] hover:from-[#E06D0B] hover:to-[#C25807] text-white font-semibold text-xs sm:text-sm shadow-md shadow-[#F58220]/25 transition-all hover:scale-[1.02] active:scale-[0.98] whitespace-nowrap shrink-0"
+              type="button"
+              onClick={() => openEditTaskModal(task)}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-[#1E5AA8] dark:hover:text-sky-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              title="Chỉnh sửa"
             >
-              <Plus className="w-4 h-4" />
-              <span>Thêm task</span>
+              <Edit3 className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleDeleteTask(task.id)}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+              title="Xóa công việc"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
       </div>
+    );
+  };
 
-      {/* Visible Error alert banner */}
-      {error && (
-        <div className="p-4 rounded-2xl bg-rose-50/90 dark:bg-rose-950/70 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 text-sm flex items-center justify-between shadow-xs min-w-0 break-words backdrop-blur-md">
-          <div className="flex items-center gap-2 min-w-0">
-            <AlertTriangle className="w-4 h-4 flex-shrink-0 text-rose-500" />
-            <span className="min-w-0 break-words font-medium">{error}</span>
+  return (
+    <div className="space-y-6 pb-12">
+      {/* Header & Progress Overview */}
+      <GlassCard tilt={false} glowColor="sapphire" padding="p-5 sm:p-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <Icon3D name="tick" size={40} className="shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+                Công việc theo nhóm
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1">
+                Tổ chức công việc thành từng nhóm riêng biệt để dễ theo dõi tiến độ và thao tác nhanh.
+              </p>
+            </div>
           </div>
-          <button
-            onClick={() => setError(null)}
-            className="text-rose-500 hover:text-rose-800 dark:hover:text-rose-200 p-1 rounded-lg shrink-0"
-            aria-label="Đóng thông báo lỗi"
-          >
-            <X className="w-4 h-4" />
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={openCreateGroupModal}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/85 dark:bg-[#172A4A] hover:bg-white dark:hover:bg-[#1E355B] text-[#1E5AA8] dark:text-sky-300 border border-[#1E5AA8]/25 dark:border-white/10 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+            >
+              <FolderPlus className="w-4 h-4" />
+              <span>Tạo nhóm</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openCreateTaskModal()}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1E5AA8] hover:bg-[#164584] text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Thêm công việc</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => fetchAll(true)}
+              disabled={refreshing}
+              className="p-2.5 rounded-xl bg-white/75 dark:bg-[#172A4A]/80 border border-slate-200 dark:border-white/10 text-slate-500 hover:text-[#1E5AA8] dark:hover:text-sky-300 transition-colors cursor-pointer"
+              title="Làm mới"
+            >
+              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+        </div>
+
+        {/* Compact Progress + KPIs */}
+        <div className="mt-5 pt-5 border-t border-[#1E5AA8]/12 dark:border-white/10 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+          <div className="lg:col-span-5">
+            <div className="flex justify-between items-center text-xs mb-1.5">
+              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                Tiến độ tổng thể ({metrics.done}/{metrics.total})
+              </span>
+              <span className="font-mono font-bold text-[#1E5AA8] dark:text-sky-300">
+                {metrics.rate}%
+              </span>
+            </div>
+            <div className="w-full h-2 rounded-full bg-[#F5E6C8]/80 dark:bg-slate-800 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-[#1E5AA8] to-[#F58220] transition-all duration-500"
+                style={{ width: `${metrics.rate}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="px-3 py-2 rounded-xl bg-[#FAF3E3]/70 dark:bg-[#172A4A]/70 border border-[#1E5AA8]/10 dark:border-white/5">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Số nhóm</div>
+              <div className="text-lg font-bold text-slate-900 dark:text-white">{groups.length}</div>
+            </div>
+            <div className="px-3 py-2 rounded-xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200/60 dark:border-sky-900/40">
+              <div className="text-[11px] text-[#1E5AA8] dark:text-sky-300">Đang làm</div>
+              <div className="text-lg font-bold text-[#1E5AA8] dark:text-sky-300">{metrics.inProgress}</div>
+            </div>
+            <div className="px-3 py-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-900/40">
+              <div className="text-[11px] text-emerald-700 dark:text-emerald-300">Hoàn thành</div>
+              <div className="text-lg font-bold text-emerald-700 dark:text-emerald-300">{metrics.done}</div>
+            </div>
+            <div className="px-3 py-2 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/60 dark:border-rose-900/40">
+              <div className="text-[11px] text-rose-600 dark:text-rose-300">Quá hạn</div>
+              <div className="text-lg font-bold text-rose-700 dark:text-rose-300">{metrics.overdue}</div>
+            </div>
+          </div>
+        </div>
+      </GlassCard>
+
+      {error && (
+        <div className="px-4 py-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-200 text-xs sm:text-sm flex items-center justify-between gap-3">
+          <span>{error}</span>
+          <button onClick={() => setError(null)} className="text-xs underline">
+            Đóng
           </button>
         </div>
       )}
 
-      {/* Control Bar: View Switcher, Search, Filter */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-        {/* View mode toggle */}
-        <div className="flex items-center p-1 rounded-2xl bg-[#FAF3E3]/80 dark:bg-[#0B1528]/80 backdrop-blur-md border border-[#F5E6C8] dark:border-slate-800 w-fit shadow-2xs whitespace-nowrap shrink-0">
-          <button
-            onClick={() => setViewMode('checklist')}
-            className={cn(
-              'flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer',
-              viewMode === 'checklist'
-                ? 'bg-white dark:bg-[#111F38] text-[#1E5AA8] dark:text-sky-300 shadow-sm border border-[#1E5AA8]/20 dark:border-blue-700/50'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-transparent'
-            )}
-          >
-            <ListTodo className="w-3.5 h-3.5" />
-            <span>Check-list</span>
-          </button>
-          <button
-            onClick={() => setViewMode('kanban')}
-            className={cn(
-              'flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer',
-              viewMode === 'kanban'
-                ? 'bg-white dark:bg-[#111F38] text-[#1E5AA8] dark:text-sky-300 shadow-sm border border-[#1E5AA8]/20 dark:border-blue-700/50'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-transparent'
-            )}
-          >
-            <KanbanIcon className="w-3.5 h-3.5" />
-            <span>Kanban Board</span>
-          </button>
-        </div>
+      {/* Group Selector Strip */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 custom-scrollbar">
+        <button
+          type="button"
+          onClick={() => setSelectedGroupFilter('all')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border whitespace-nowrap transition-all cursor-pointer ${
+            selectedGroupFilter === 'all'
+              ? 'bg-[#1E5AA8] text-white border-[#1E5AA8] shadow-sm'
+              : 'bg-white/80 dark:bg-[#172A4A]/75 text-slate-700 dark:text-slate-300 border-[#1E5AA8]/15 dark:border-white/10 hover:bg-white'
+          }`}
+        >
+          <Layers className="w-3.5 h-3.5" />
+          <span>Tất cả nhóm</span>
+          <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-black/10 dark:bg-white/10">
+            {tasks.length}
+          </span>
+        </button>
 
-        {/* Search & Filters */}
-        <div className="flex items-center gap-2.5 flex-1 max-w-2xl justify-end flex-wrap sm:flex-nowrap">
-          {/* Search Input with Frosted Glass Styling */}
-          <div className="relative flex-1 min-w-[180px]">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm kiếm công việc, thẻ, mô tả..."
-              className="w-full pl-9 pr-8 py-2 rounded-xl text-xs bg-white/70 dark:bg-[#111F38]/70 backdrop-blur-md border border-[#1E5AA8]/20 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-[#1E5AA8] dark:focus:border-sky-400 focus:ring-2 focus:ring-[#1E5AA8]/15 shadow-2xs"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                aria-label="Xóa từ khóa tìm kiếm"
+        {groups.map((g) => {
+          const counts = groupCounts.get(String(g.id)) || { total: 0, done: 0 };
+          const active = selectedGroupFilter === g.id;
+          return (
+            <button
+              key={g.id}
+              type="button"
+              onClick={() => setSelectedGroupFilter(g.id)}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border whitespace-nowrap transition-all cursor-pointer ${
+                active
+                  ? 'text-white shadow-sm'
+                  : 'bg-white/80 dark:bg-[#172A4A]/75 text-slate-700 dark:text-slate-200 border-[#1E5AA8]/15 dark:border-white/10 hover:bg-white'
+              }`}
+              style={
+                active
+                  ? { backgroundColor: g.color, borderColor: g.color }
+                  : undefined
+              }
+            >
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{ backgroundColor: active ? '#FFFFFF' : g.color }}
+              />
+              <span>{g.name}</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
+                  active ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                }`}
               >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+                {counts.done}/{counts.total}
+              </span>
+            </button>
+          );
+        })}
 
-          {/* Status filter dropdown */}
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as any)}
-            className="px-3 py-2 rounded-xl text-xs bg-white/70 dark:bg-[#111F38]/70 backdrop-blur-md border border-[#1E5AA8]/20 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer focus:outline-none focus:border-[#1E5AA8] dark:focus:border-sky-400 shadow-2xs whitespace-nowrap shrink-0"
-            aria-label="Lọc theo trạng thái"
-          >
-            <option value="all">Tất cả trạng thái</option>
-            <option value="todo">Cần làm (To Do)</option>
-            <option value="in_progress">Đang làm (In Progress)</option>
-            <option value="done">Hoàn thành (Done)</option>
-          </select>
-
-          {/* Priority filter dropdown */}
-          <select
-            value={priorityFilter}
-            onChange={(e) => setPriorityFilter(e.target.value as any)}
-            className="px-3 py-2 rounded-xl text-xs bg-white/70 dark:bg-[#111F38]/70 backdrop-blur-md border border-[#1E5AA8]/20 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer focus:outline-none focus:border-[#1E5AA8] dark:focus:border-sky-400 shadow-2xs whitespace-nowrap shrink-0"
-            aria-label="Lọc theo độ ưu tiên"
-          >
-            <option value="all">Mọi độ ưu tiên</option>
-            <option value="urgent">Khẩn cấp</option>
-            <option value="high">Ưu tiên cao</option>
-            <option value="medium">Trung bình</option>
-            <option value="low">Thấp</option>
-          </select>
-
-          {/* Refresh button */}
+        {(groupCounts.get('none')?.total ?? 0) > 0 && (
           <button
-            onClick={() => fetchTasks(false)}
-            disabled={refreshing}
-            className="p-2 rounded-xl bg-white/70 dark:bg-[#111F38]/70 backdrop-blur-md border border-[#1E5AA8]/20 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-[#1E5AA8] dark:hover:text-sky-300 hover:border-[#1E5AA8]/40 shadow-2xs transition-colors shrink-0"
-            title="Tải lại danh sách"
-            aria-label="Tải lại danh sách"
+            type="button"
+            onClick={() => setSelectedGroupFilter('none')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border whitespace-nowrap transition-all cursor-pointer ${
+              selectedGroupFilter === 'none'
+                ? 'bg-slate-700 text-white border-slate-700'
+                : 'bg-white/80 dark:bg-[#172A4A]/75 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10'
+            }`}
           >
-            <RefreshCw className={cn('w-4 h-4', refreshing && 'animate-spin text-[#1E5AA8] dark:text-sky-400')} />
+            <span>Chưa phân nhóm</span>
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-black/10 dark:bg-white/10">
+              {groupCounts.get('none')?.total}
+            </span>
           </button>
-        </div>
+        )}
+
+        <button
+          type="button"
+          onClick={openCreateGroupModal}
+          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold border border-dashed border-[#1E5AA8]/40 dark:border-sky-500/40 text-[#1E5AA8] dark:text-sky-300 hover:bg-[#1E5AA8]/10 whitespace-nowrap cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Nhóm mới</span>
+        </button>
       </div>
 
-      {/* Tag filter bar (if tags exist) - Horizontally scrollable */}
-      {allTags.length > 0 && (
-        <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1.5 text-xs overscroll-contain snap-x touch-pan-x">
-          <span className="text-slate-500 dark:text-slate-400 text-[11px] font-mono mr-1 flex items-center gap-1 whitespace-nowrap shrink-0">
-            <TagIcon className="w-3 h-3 text-[#1E5AA8] dark:text-sky-400" /> Thẻ:
-          </span>
-          <button
-            onClick={() => setSelectedTag('all')}
-            className={cn(
-              'px-2.5 py-1 rounded-xl text-xs font-medium transition-all whitespace-nowrap shrink-0 snap-start cursor-pointer',
-              selectedTag === 'all'
-                ? 'bg-[#1E5AA8] text-white border border-[#1E5AA8] shadow-xs font-bold'
-                : 'bg-white/70 dark:bg-[#111F38]/70 text-slate-600 dark:text-slate-300 hover:bg-[#FAF3E3] dark:hover:bg-slate-800 border border-[#F5E6C8] dark:border-slate-800'
-            )}
-          >
-            Tất cả ({tasks.length})
-          </button>
-          {allTags.map((tag) => {
-            const count = tasks.filter((t) => Array.isArray(t.tags) && t.tags.includes(tag)).length;
-            const isSelected = selectedTag === tag;
-            return (
+      {/* Filter & View Switch Bar */}
+      <GlassCard tilt={false} padding="p-3.5 sm:p-4">
+        <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 flex-1">
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm tên task, mô tả, #tag..."
+                className="w-full pl-9 pr-3 py-2 rounded-xl bg-white/90 dark:bg-[#0F1B30] border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#1E5AA8]/40"
+              />
+            </div>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as any)}
+              className="px-3 py-2 rounded-xl bg-white/90 dark:bg-[#0F1B30] border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-800 dark:text-slate-100"
+            >
+              <option value="all">Mọi trạng thái</option>
+              <option value="todo">Cần làm</option>
+              <option value="in_progress">Đang làm</option>
+              <option value="done">Đã hoàn thành</option>
+            </select>
+
+            <select
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value as any)}
+              className="px-3 py-2 rounded-xl bg-white/90 dark:bg-[#0F1B30] border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-800 dark:text-slate-100"
+            >
+              <option value="all">Mọi độ ưu tiên</option>
+              <option value="urgent">Khẩn cấp</option>
+              <option value="high">Cao</option>
+              <option value="medium">Trung bình</option>
+              <option value="low">Thấp</option>
+            </select>
+          </div>
+
+          <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={hideDone}
+                onChange={(e) => setHideDone(e.target.checked)}
+                className="rounded border-slate-300 text-[#1E5AA8] focus:ring-[#1E5AA8]"
+              />
+              <span>Ẩn đã xong</span>
+            </label>
+
+            <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-[#0F1B30] border border-slate-200 dark:border-slate-700">
               <button
-                key={tag}
-                onClick={() => setSelectedTag(isSelected ? 'all' : tag)}
-                className={cn(
-                  'px-2.5 py-1 rounded-xl text-xs font-medium transition-all whitespace-nowrap shrink-0 snap-start flex items-center gap-1.5 cursor-pointer',
-                  isSelected
-                    ? 'bg-[#1E5AA8] text-white border border-[#1E5AA8] shadow-xs font-bold'
-                    : 'bg-white/70 dark:bg-[#111F38]/70 text-slate-600 dark:text-slate-300 hover:bg-[#FAF3E3] dark:hover:bg-slate-800 border border-[#F5E6C8] dark:border-slate-800'
-                )}
+                type="button"
+                onClick={() => setViewMode('grouped')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  viewMode === 'grouped'
+                    ? 'bg-[#1E5AA8] text-white'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
               >
-                <span>#{tag}</span>
-                <span className="text-[10px] opacity-75">({count})</span>
+                <FolderKanban className="w-3.5 h-3.5" />
+                <span>Theo nhóm</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('kanban')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  viewMode === 'kanban'
+                    ? 'bg-[#1E5AA8] text-white'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <KanbanIcon className="w-3.5 h-3.5" />
+                <span>Kanban</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </GlassCard>
+
+      {/* First-time suggestion banner when no groups created yet */}
+      {!loading && groups.length === 0 && (
+        <GlassCard tilt={false} glowColor="sunset" padding="p-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                Bắt đầu bằng việc tạo các nhóm công việc
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1">
+                Bạn có thể tự tạo nhóm riêng hoặc tạo nhanh 3 nhóm gợi ý (Công việc, Cá nhân, Học tập & Phát triển).
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleQuickCreateSuggestedGroups}
+                disabled={groupSaving}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F58220] hover:bg-[#d96f13] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                <FolderPlus className="w-4 h-4" />
+                <span>Tạo 3 nhóm mẫu</span>
+              </button>
+              <button
+                type="button"
+                onClick={openCreateGroupModal}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-[#172A4A] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                <span>Tự đặt tên nhóm</span>
+              </button>
+            </div>
+          </div>
+        </GlassCard>
+      )}
+
+      {/* Main Content */}
+      {loading ? (
+        <div className="py-16 flex items-center justify-center gap-2 text-slate-500">
+          <Loader2 className="w-5 h-5 animate-spin text-[#1E5AA8]" />
+          <span className="text-sm">Đang tải danh sách nhóm và công việc...</span>
+        </div>
+      ) : viewMode === 'grouped' ? (
+        <div className="space-y-5">
+          {visibleSections.map((section) => {
+            const isCollapsed = Boolean(collapsedGroups[section.key]);
+            const pct =
+              section.totalInGroup > 0
+                ? Math.round((section.doneInGroup / section.totalInGroup) * 100)
+                : 0;
+            const groupObj =
+              section.groupId !== null ? groupMap.get(section.groupId) : undefined;
+
+            return (
+              <GlassCard
+                key={section.key}
+                tilt={false}
+                padding="p-0"
+                className="overflow-hidden border-l-4"
+                style={{ borderLeftColor: section.color }}
+              >
+                {/* Group Header */}
+                <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1E5AA8]/10 dark:border-white/10 bg-white/50 dark:bg-[#111F38]/50">
+                  <div
+                    onClick={() =>
+                      setCollapsedGroups((prev) => ({
+                        ...prev,
+                        [section.key]: !prev[section.key],
+                      }))
+                    }
+                    className="flex items-start gap-3 min-w-0 cursor-pointer select-none flex-1"
+                  >
+                    <button
+                      type="button"
+                      className="mt-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                      aria-label={isCollapsed ? 'Mở rộng nhóm' : 'Thu gọn nhóm'}
+                    >
+                      {isCollapsed ? (
+                        <ChevronRight className="w-4 h-4" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4" />
+                      )}
+                    </button>
+
+                    <span
+                      className="w-3 h-3 rounded-full mt-1 shrink-0"
+                      style={{ backgroundColor: section.color }}
+                    />
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                          {section.name}
+                        </h2>
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                          {section.doneInGroup}/{section.totalInGroup} hoàn thành
+                        </span>
+                      </div>
+                      {section.description && (
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                          {section.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Group Progress + Actions */}
+                  <div className="flex items-center gap-3 shrink-0">
+                    <div className="hidden sm:flex items-center gap-2 w-28">
+                      <div className="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{ width: `${pct}%`, backgroundColor: section.color }}
+                        />
+                      </div>
+                      <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 w-8 text-right">
+                        {pct}%
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => openCreateTaskModal(section.groupId)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#1E5AA8]/10 hover:bg-[#1E5AA8]/20 text-[#1E5AA8] dark:text-sky-300 transition-colors cursor-pointer"
+                      title="Thêm công việc chi tiết vào nhóm này"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Chi tiết</span>
+                    </button>
+
+                    {groupObj && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditGroupModal(groupObj)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-[#1E5AA8] dark:hover:text-sky-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                          title="Sửa nhóm"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteGroup(groupObj)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                          title="Xóa nhóm"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* Group Body */}
+                {!isCollapsed && (
+                  <div className="p-4 sm:p-5 space-y-3">
+                    {/* Inline Quick Add inside this group */}
+                    <form
+                      onSubmit={(e) => handleInlineAddTask(e, section.key, section.groupId)}
+                      className="flex flex-col sm:flex-row gap-2"
+                    >
+                      <input
+                        type="text"
+                        value={inlineTitles[section.key] || ''}
+                        onChange={(e) =>
+                          setInlineTitles((prev) => ({
+                            ...prev,
+                            [section.key]: e.target.value,
+                          }))
+                        }
+                        placeholder={`Thêm nhanh công việc vào "${section.name}"...`}
+                        className="flex-1 px-3.5 py-2 rounded-xl bg-[#FAF3E3]/50 dark:bg-[#0D1A30]/80 border border-slate-200 dark:border-slate-700/80 text-xs sm:text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#1E5AA8]/40"
+                      />
+                      <div className="flex gap-2">
+                        <select
+                          value={inlinePriorities[section.key] || 'medium'}
+                          onChange={(e) =>
+                            setInlinePriorities((prev) => ({
+                              ...prev,
+                              [section.key]: e.target.value as any,
+                            }))
+                          }
+                          className="px-2.5 py-2 rounded-xl bg-white/90 dark:bg-[#0D1A30] border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200"
+                        >
+                          <option value="low">Thấp</option>
+                          <option value="medium">Trung bình</option>
+                          <option value="high">Cao</option>
+                          <option value="urgent">Khẩn cấp</option>
+                        </select>
+                        <button
+                          type="submit"
+                          disabled={
+                            inlineAddingKey === section.key ||
+                            !(inlineTitles[section.key] || '').trim()
+                          }
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-white text-xs font-semibold disabled:opacity-40 transition-opacity cursor-pointer"
+                          style={{ backgroundColor: section.color }}
+                        >
+                          {inlineAddingKey === section.key ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Plus className="w-3.5 h-3.5" />
+                          )}
+                          <span>Thêm</span>
+                        </button>
+                      </div>
+                    </form>
+
+                    {/* Task List inside this group */}
+                    {section.items.length === 0 ? (
+                      <div className="py-6 text-center text-xs text-slate-400 dark:text-slate-500 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+                        {section.totalInGroup === 0
+                          ? 'Chưa có công việc nào trong nhóm này.'
+                          : 'Không có công việc nào khớp bộ lọc hiện tại.'}
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {section.items.map((task) => renderTaskRow(task, false))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </GlassCard>
+            );
+          })}
+        </div>
+      ) : (
+        /* Kanban View */
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          {(['todo', 'in_progress', 'done'] as const).map((colStatus) => {
+            const colTasks = filteredTasks.filter((t) => t.status === colStatus);
+            const colMeta = STATUS_CONFIG[colStatus];
+            return (
+              <GlassCard key={colStatus} tilt={false} padding="p-4">
+                <div className="flex items-center justify-between mb-3 pb-3 border-b border-slate-200/70 dark:border-slate-800">
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-xs font-bold border ${colMeta.badgeClass}`}
+                  >
+                    {colMeta.label}
+                  </span>
+                  <span className="text-xs font-mono font-semibold text-slate-500">
+                    {colTasks.length}
+                  </span>
+                </div>
+
+                <div className="space-y-2.5">
+                  {colTasks.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+                      Trống
+                    </div>
+                  ) : (
+                    colTasks.map((task) => renderTaskRow(task, true))
+                  )}
+                </div>
+              </GlassCard>
             );
           })}
         </div>
       )}
 
-      {/* Keyboard-Friendly Quick Add Bar with Frosted Glass & Sunset Border */}
-      <form
-        onSubmit={handleQuickAdd}
-        className="rounded-2xl p-2.5 sm:p-3 flex items-center gap-2 bg-white/70 dark:bg-[#111F38]/70 backdrop-blur-md border border-[#F58220]/40 dark:border-[#F58220]/30 focus-within:border-[#F58220] focus-within:ring-3 focus-within:ring-[#F58220]/15 transition-all shadow-xs"
-      >
-        <div className="w-8 h-8 rounded-xl bg-[#F58220]/10 dark:bg-[#F58220]/20 flex items-center justify-center flex-shrink-0">
-          <img
-            src="/icons/3d/target.png"
-            alt="New Task"
-            className="w-5 h-5 object-contain drop-shadow-2xs"
-          />
-        </div>
-
-        <input
-          type="text"
-          value={quickTitle}
-          onChange={(e) => setQuickTitle(e.target.value)}
-          placeholder="Thêm nhanh công việc mới... (Nhập tiêu đề và nhấn Enter)"
-          className="flex-1 bg-transparent border-none text-xs sm:text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none min-w-0"
-        />
-
-        {/* Quick Priority picker */}
-        <select
-          value={quickPriority}
-          onChange={(e) => setQuickPriority(e.target.value as any)}
-          className="bg-[#FAF3E3]/80 dark:bg-[#172A4A]/80 text-xs text-slate-700 dark:text-slate-200 border border-[#F5E6C8] dark:border-slate-700 rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-[#1E5AA8] whitespace-nowrap shrink-0"
-          aria-label="Chọn độ ưu tiên nhanh"
-        >
-          <option value="low">Thấp</option>
-          <option value="medium">Trung bình</option>
-          <option value="high">Cao</option>
-          <option value="urgent">Khẩn cấp</option>
-        </select>
-
-        {/* Quick Due date */}
-        <input
-          type="date"
-          value={quickDueDate}
-          onChange={(e) => setQuickDueDate(e.target.value)}
-          className="bg-[#FAF3E3]/80 dark:bg-[#172A4A]/80 text-xs text-slate-700 dark:text-slate-200 border border-[#F5E6C8] dark:border-slate-700 rounded-xl px-2 py-1.5 focus:outline-none focus:border-[#1E5AA8] hidden sm:block whitespace-nowrap shrink-0"
-          aria-label="Chọn hạn hoàn thành nhanh"
-        />
-
-        <button
-          type="submit"
-          disabled={!quickTitle.trim() || isQuickAdding}
-          className="px-3.5 py-1.5 rounded-xl bg-[#F58220] hover:bg-[#E06D0B] disabled:opacity-40 text-white font-semibold text-xs transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs cursor-pointer active:scale-95"
-        >
-          <span>Tạo</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
-      </form>
-
-      {/* Main View Display */}
-      {loading ? (
-        <div className="rounded-3xl p-12 text-center bg-white/70 dark:bg-[#111F38]/70 backdrop-blur-md border border-[#F5E6C8] dark:border-slate-800 shadow-xs">
-          <RefreshCw className="w-8 h-8 text-[#1E5AA8] dark:text-sky-300 animate-spin mx-auto mb-3" />
-          <p className="text-sm text-slate-600 dark:text-slate-300 font-medium">Đang tải danh sách công việc...</p>
-        </div>
-      ) : filteredTasks.length === 0 ? (
-        <div className="rounded-3xl p-12 text-center bg-white/70 dark:bg-[#111F38]/70 backdrop-blur-md border-2 border-dashed border-[#F5E6C8] dark:border-slate-800 shadow-xs">
-          <img
-            src="/icons/3d/tick.png"
-            alt="No Tasks"
-            className="w-16 h-16 mx-auto mb-3 drop-shadow-md hover:scale-110 hover:-rotate-3 transition-transform duration-300"
-          />
-          <h3 className="text-base font-bold text-slate-800 dark:text-white">Chưa có công việc nào phù hợp</h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto min-w-0 break-words">
-            {searchQuery || statusFilter !== 'all' || priorityFilter !== 'all' || selectedTag !== 'all'
-              ? 'Thử điều chỉnh bộ lọc hoặc từ khóa tìm kiếm để xem các công việc khác.'
-              : 'Bắt đầu ngày mới bằng cách thêm một công việc vào checklist của bạn!'}
-          </p>
-          <button
-            onClick={openCreateModal}
-            className="mt-4 px-4 py-2 rounded-xl bg-[#F58220] hover:bg-[#E06D0B] text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors shadow-xs whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Tạo công việc đầu tiên</span>
-          </button>
-        </div>
-      ) : viewMode === 'checklist' ? (
-        /* Checklist View Mode with Frosted Glass Cards and Subtle 3D Elevation */
-        <div className="space-y-3 max-h-[72vh] overflow-y-auto overscroll-contain custom-scrollbar pr-1">
-          <AnimatePresence initial={false}>
-            {filteredTasks.map((task) => {
-              const isDone = task.status === 'done';
-              const priorityInfo = PRIORITY_CONFIG[task.priority] || PRIORITY_CONFIG.medium;
-              const dateInfo = formatRelativeDueDate(task.dueDate);
-              const isExpanded = Boolean(expandedSubtasks[task.id]);
-
-              // Subtasks progress
-              const totalSubs = task.subtasks?.length || 0;
-              const doneSubs = task.subtasks?.filter((s) => s.completed).length || 0;
-              const subPercent = totalSubs > 0 ? Math.round((doneSubs / totalSubs) * 100) : 0;
-
-              return (
-                <motion.div
-                  key={task.id}
-                  layout
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.96 }}
-                  transition={{ duration: 0.2 }}
-                  className={cn(
-                    'rounded-2xl p-4 transition-all duration-300 border shadow-xs backdrop-blur-md',
-                    isDone
-                      ? 'bg-[#FAF3E3]/50 dark:bg-slate-900/50 border-[#F5E6C8]/60 dark:border-slate-800/60 opacity-75'
-                      : 'bg-white/80 dark:bg-[#111F38]/80 border-white/80 dark:border-white/10 hover:border-[#1E5AA8]/40 dark:hover:border-sky-400/40 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_-6px_rgba(30,90,168,0.12),inset_0_1px_0_0_rgba(255,255,255,0.85)] dark:hover:shadow-[0_12px_28px_-6px_rgba(0,0,0,0.5)]'
-                  )}
-                >
-                  <div className="flex items-start gap-3">
-                    {/* Interactive Checkbox with 44px touch hit area */}
-                    <button
-                      type="button"
-                      onClick={() => handleToggleTaskStatus(task)}
-                      className="min-w-[44px] min-h-[44px] -ml-2.5 -mt-2.5 flex items-center justify-center shrink-0 cursor-pointer"
-                      aria-label={isDone ? 'Đánh dấu chưa hoàn thành' : 'Đánh dấu hoàn thành'}
-                    >
-                      <div
-                        className={cn(
-                          'w-6 h-6 rounded-lg flex items-center justify-center transition-all border',
-                          isDone
-                            ? 'bg-[#1E5AA8] text-white border-[#1E5AA8] shadow-xs'
-                            : 'border-slate-300 dark:border-slate-600 hover:border-[#F58220] text-transparent hover:text-[#F58220]/40 bg-white dark:bg-[#111F38]'
-                        )}
-                      >
-                        <Check className={cn('w-4 h-4 transition-transform stroke-[2.5]', isDone && 'scale-100')} />
-                      </div>
-                    </button>
-
-                    {/* Content */}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <h4
-                            className={cn(
-                              'text-sm font-semibold transition-all break-words',
-                              isDone ? 'text-slate-400 dark:text-slate-500 line-through' : 'text-slate-800 dark:text-slate-100'
-                            )}
-                          >
-                            {task.title}
-                          </h4>
-
-                          {task.description && (
-                            <p
-                              className={cn(
-                                'text-xs mt-1 break-words line-clamp-2',
-                                isDone ? 'text-slate-400 dark:text-slate-500' : 'text-slate-600 dark:text-slate-300'
-                              )}
-                            >
-                              {task.description}
-                            </p>
-                          )}
-                        </div>
-
-                        {/* Quick action buttons */}
-                        <div className="flex items-center gap-1 flex-shrink-0">
-                          <button
-                            onClick={() => openEditModal(task)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-[#1E5AA8] dark:hover:text-sky-300 hover:bg-[#FAF3E3] dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                            title="Chỉnh sửa công việc"
-                            aria-label="Chỉnh sửa"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteTask(task.id)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                            title="Xóa công việc"
-                            aria-label="Xóa"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Badges & Meta info */}
-                      <div className="flex items-center gap-2 mt-2.5 flex-wrap text-xs">
-                        {/* Status chip */}
-                        <span
-                          className={cn(
-                            'px-2 py-0.5 rounded-md text-[11px] font-medium border whitespace-nowrap shrink-0',
-                            task.status === 'done'
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/60'
-                              : task.status === 'in_progress'
-                              ? 'bg-[#EFF6FF] text-[#1E5AA8] border-[#1E5AA8]/30 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800/60'
-                              : 'bg-[#FAF3E3] text-slate-700 border-[#F5E6C8] dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
-                          )}
-                        >
-                          {task.status === 'done'
-                            ? 'Hoàn thành'
-                            : task.status === 'in_progress'
-                            ? 'Đang làm'
-                            : 'Cần làm'}
-                        </span>
-
-                        {/* Priority Badge */}
-                        <span
-                          className={cn(
-                            'px-2 py-0.5 rounded-md text-[11px] font-medium border flex items-center gap-1',
-                            priorityInfo.badgeClass
-                          )}
-                        >
-                          <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', priorityInfo.indicator)} />
-                          {priorityInfo.label}
-                        </span>
-
-                        {/* Due Date Badge */}
-                        {task.dueDate && (
-                          <span
-                            className={cn(
-                              'px-2 py-0.5 rounded-md text-[11px] font-medium border flex items-center gap-1 whitespace-nowrap shrink-0',
-                              dateInfo.isOverdue
-                                ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/60'
-                                : dateInfo.isToday
-                                ? 'bg-[#FFF7ED] text-[#F58220] border-[#F58220]/30 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/60'
-                                : 'bg-[#FAF3E3] text-slate-700 border-[#F5E6C8] dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
-                            )}
-                          >
-                            <Calendar className="w-3 h-3 text-[#1E5AA8] dark:text-sky-300 shrink-0" />
-                            <span>{dateInfo.text}</span>
-                          </span>
-                        )}
-
-                        {/* Tags */}
-                        {Array.isArray(task.tags) &&
-                          task.tags.map((tag) => (
-                            <span
-                              key={tag}
-                              className="px-2 py-0.5 rounded-md text-[11px] bg-[#1E5AA8]/10 dark:bg-blue-950/60 text-[#1E5AA8] dark:text-blue-300 border border-[#1E5AA8]/20 dark:border-blue-800/60 font-mono whitespace-nowrap shrink-0"
-                            >
-                              #{tag}
-                            </span>
-                          ))}
-
-                        {/* Subtasks counter toggle */}
-                        {totalSubs > 0 && (
-                          <button
-                            onClick={() => toggleSubtasksExpanded(task.id)}
-                            className="px-2 py-0.5 rounded-md text-[11px] bg-[#FAF3E3] dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-[#F5E6C8]/60 dark:hover:bg-slate-700 border border-[#F5E6C8] dark:border-slate-700 transition-all flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                          >
-                            <CheckSquare className="w-3 h-3 text-[#1E5AA8] dark:text-sky-300 shrink-0" />
-                            <span>
-                              {doneSubs}/{totalSubs} việc nhỏ
-                            </span>
-                            {isExpanded ? (
-                              <ChevronUp className="w-3 h-3 shrink-0" />
-                            ) : (
-                              <ChevronDown className="w-3 h-3 shrink-0" />
-                            )}
-                          </button>
-                        )}
-                      </div>
-
-                      {/* Subtasks Progress Bar with Sunset Orange & Sapphire Blue gradient */}
-                      {totalSubs > 0 && (
-                        <div className="mt-2.5 flex items-center gap-2">
-                          <div className="flex-1 h-1.5 rounded-full bg-[#F5E6C8]/60 dark:bg-slate-800 overflow-hidden">
-                            <div
-                              className="h-full bg-gradient-to-r from-[#1E5AA8] to-[#F58220] transition-all duration-300"
-                              style={{ width: `${subPercent}%` }}
-                            />
-                          </div>
-                          <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 flex-shrink-0">
-                            {subPercent}%
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Expandable Subtasks List */}
-                      {isExpanded && (
-                        <div className="mt-3 pl-3 border-l-2 border-[#1E5AA8]/30 dark:border-blue-700/40 space-y-2">
-                          {task.subtasks.map((st) => (
-                            <div
-                              key={st.id}
-                              className="flex items-center gap-2.5 group py-0.5"
-                            >
-                              <button
-                                type="button"
-                                onClick={() => handleToggleSubtask(task, st.id)}
-                                className={cn(
-                                  'w-4 h-4 rounded flex items-center justify-center border transition-all flex-shrink-0 cursor-pointer',
-                                  st.completed
-                                    ? 'bg-[#1E5AA8] text-white border-[#1E5AA8]'
-                                    : 'border-slate-300 dark:border-slate-600 hover:border-[#F58220] text-transparent bg-white dark:bg-[#111F38]'
-                                )}
-                                aria-label="Đổi trạng thái việc phụ"
-                              >
-                                <Check className="w-3 h-3 stroke-[2.5]" />
-                              </button>
-                              <span
-                                className={cn(
-                                  'text-xs transition-colors break-words min-w-0',
-                                  st.completed
-                                    ? 'text-slate-400 dark:text-slate-500 line-through'
-                                    : 'text-slate-700 dark:text-slate-200 group-hover:text-slate-900 dark:group-hover:text-white'
-                                )}
-                              >
-                                {st.title}
-                              </span>
-                            </div>
-                          ))}
-
-                          {/* Inline add subtask input */}
-                          <div className="pt-1 flex items-center gap-2">
-                            <input
-                              type="text"
-                              placeholder="+ Thêm việc nhỏ (nhấn Enter)..."
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  handleAddInlineSubtask(task, (e.target as HTMLInputElement).value);
-                                  (e.target as HTMLInputElement).value = '';
-                                }
-                              }}
-                              className="text-xs bg-[#FAF3E3]/60 dark:bg-[#111F38] border border-[#F5E6C8] dark:border-slate-700 rounded-lg px-2.5 py-1 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:bg-white dark:focus:bg-[#0B1528] focus:border-[#1E5AA8] dark:focus:border-blue-500 w-full max-w-sm"
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </motion.div>
-              );
-            })}
-          </AnimatePresence>
-        </div>
-      ) : (
-        /* Kanban Board View Mode with Frosted Glass Columns & Cards, Smooth Snap Scroll */
-        <div className="overflow-x-auto custom-scrollbar pb-3 overscroll-contain snap-x touch-pan-x">
-          <div className="flex md:grid md:grid-cols-3 gap-4 min-w-full">
-            {(
-              [
-                {
-                  key: 'todo',
-                  title: 'Cần làm (To Do)',
-                  borderTop: 'border-t-4 border-t-slate-400',
-                  colBg: 'bg-white/60 dark:bg-[#111F38]/60 backdrop-blur-md border border-white/80 dark:border-white/10',
-                  headerBg: 'bg-[#F5E6C8]/60 dark:bg-slate-800/60 text-slate-800 dark:text-slate-100',
-                  badgeBg: 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200',
-                  icon: '/icons/3d/calendar.png',
-                },
-                {
-                  key: 'in_progress',
-                  title: 'Đang làm (In Progress)',
-                  borderTop: 'border-t-4 border-t-[#1E5AA8]',
-                  colBg: 'bg-[#EFF6FF]/50 dark:bg-blue-950/30 backdrop-blur-md border border-[#1E5AA8]/20 dark:border-blue-900/40',
-                  headerBg: 'bg-[#1E5AA8]/15 dark:bg-blue-900/40 text-[#1E5AA8] dark:text-sky-300',
-                  badgeBg: 'bg-white dark:bg-slate-800 text-[#1E5AA8] dark:text-sky-300',
-                  icon: '/icons/3d/target.png',
-                },
-                {
-                  key: 'done',
-                  title: 'Hoàn thành (Done)',
-                  borderTop: 'border-t-4 border-t-[#F58220]',
-                  colBg: 'bg-[#FFF7ED]/50 dark:bg-amber-950/30 backdrop-blur-md border border-[#F58220]/20 dark:border-amber-900/40',
-                  headerBg: 'bg-[#F58220]/15 dark:bg-amber-900/40 text-[#F58220] dark:text-amber-300',
-                  badgeBg: 'bg-white dark:bg-slate-800 text-[#F58220] dark:text-amber-300',
-                  icon: '/icons/3d/tick.png',
-                },
-              ] as const
-            ).map((col) => {
-              const colTasks = filteredTasks.filter((t) => t.status === col.key);
-
-              return (
-                <div
-                  key={col.key}
-                  onDragOver={handleDragOver}
-                  onDrop={(e) => handleDrop(e, col.key)}
-                  className={cn(
-                    'rounded-3xl p-3 sm:p-4 flex flex-col min-h-[460px] w-[85vw] sm:w-[320px] md:w-auto shrink-0 snap-start border shadow-xs',
-                    col.colBg,
-                    col.borderTop
-                  )}
-                >
-                  {/* Column Header */}
-                  <div className={cn('p-2.5 rounded-2xl flex items-center justify-between mb-3 shrink-0', col.headerBg)}>
-                    <div className="flex items-center gap-2 whitespace-nowrap shrink-0">
-                      <img
-                        src={col.icon}
-                        alt={col.title}
-                        className="w-4 h-4 object-contain drop-shadow-2xs shrink-0"
-                      />
-                      <span className="font-bold text-xs sm:text-sm whitespace-nowrap">{col.title}</span>
-                    </div>
-                    <span className={cn('text-xs font-mono font-bold px-2 py-0.5 rounded-full shadow-2xs whitespace-nowrap shrink-0', col.badgeBg)}>
-                      {colTasks.length}
-                    </span>
-                  </div>
-
-                  {/* Cards List with smooth vertical roll */}
-                  <div className="space-y-2.5 flex-1 max-h-[68vh] overflow-y-auto overscroll-contain custom-scrollbar pr-1">
-                    {colTasks.length === 0 ? (
-                      <div className="h-32 flex items-center justify-center text-xs text-slate-400 dark:text-slate-500 border border-dashed border-[#F5E6C8] dark:border-slate-800 rounded-2xl bg-white/40 dark:bg-[#111F38]/30">
-                        Kéo thả task vào đây
-                      </div>
-                    ) : (
-                      colTasks.map((task) => {
-                        const priorityInfo = PRIORITY_CONFIG[task.priority] || PRIORITY_CONFIG.medium;
-                        const dateInfo = formatRelativeDueDate(task.dueDate);
-                        const totalSubs = task.subtasks?.length || 0;
-                        const doneSubs = task.subtasks?.filter((s) => s.completed).length || 0;
-
-                        return (
-                          <div
-                            key={task.id}
-                            draggable
-                            onDragStart={(e) => handleDragStart(e, task.id)}
-                            className="p-3.5 rounded-2xl bg-white/80 dark:bg-[#172A4A]/80 backdrop-blur-md border border-white/80 dark:border-white/10 hover:border-[#1E5AA8]/40 dark:hover:border-sky-400/40 hover:-translate-y-1 hover:shadow-md transition-all duration-200 cursor-grab active:cursor-grabbing shadow-2xs"
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 break-words min-w-0">
-                                {task.title}
-                              </span>
-                              <div className="flex items-center gap-1 shrink-0">
-                                <button
-                                  onClick={() => openEditModal(task)}
-                                  className="text-slate-400 hover:text-[#1E5AA8] dark:hover:text-sky-300 p-1 rounded cursor-pointer"
-                                  title="Chỉnh sửa"
-                                  aria-label="Sửa task"
-                                >
-                                  <Edit3 className="w-3 h-3" />
-                                </button>
-                                <button
-                                  onClick={() => handleDeleteTask(task.id)}
-                                  className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded cursor-pointer"
-                                  title="Xóa"
-                                  aria-label="Xóa task"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
-                              </div>
-                            </div>
-
-                            {task.description && (
-                              <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1 line-clamp-2 min-w-0 break-words">
-                                {task.description}
-                              </p>
-                            )}
-
-                            {/* Subtasks progress */}
-                            {totalSubs > 0 && (
-                              <div className="mt-2 text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 whitespace-nowrap">
-                                <CheckSquare className="w-3 h-3 text-[#1E5AA8] dark:text-sky-300 shrink-0" />
-                                <span>
-                                  {doneSubs}/{totalSubs} việc nhỏ
-                                </span>
-                              </div>
-                            )}
-
-                            {/* Badges row */}
-                            <div className="flex items-center gap-1.5 mt-2.5 flex-wrap">
-                              <span
-                                className={cn(
-                                  'px-1.5 py-0.5 rounded text-[10px] font-medium border flex items-center gap-1 whitespace-nowrap shrink-0',
-                                  priorityInfo.badgeClass
-                                )}
-                              >
-                                <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', priorityInfo.indicator)} />
-                                {priorityInfo.label}
-                              </span>
-
-                              {task.dueDate && (
-                                <span
-                                  className={cn(
-                                    'px-1.5 py-0.5 rounded text-[10px] font-medium border flex items-center gap-1 whitespace-nowrap shrink-0',
-                                    dateInfo.isOverdue
-                                      ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/60'
-                                      : 'bg-[#FAF3E3] text-slate-700 border-[#F5E6C8] dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
-                                  )}
-                                >
-                                  <Calendar className="w-2.5 h-2.5 text-[#1E5AA8] dark:text-sky-300 shrink-0" />
-                                  <span>{dateInfo.text}</span>
-                                </span>
-                              )}
-                            </div>
-
-                            {/* Quick Column Shift Selector */}
-                            <div className="mt-2 pt-2 border-t border-[#F5E6C8]/60 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 gap-1">
-                              <span className="whitespace-nowrap shrink-0">Chuyển sang:</span>
-                              <div className="flex items-center gap-1 flex-wrap">
-                                {col.key !== 'todo' && (
-                                  <button
-                                    onClick={() => handleChangeStatus(task.id, 'todo')}
-                                    className="px-1.5 py-0.5 rounded bg-[#FAF3E3] dark:bg-slate-800 hover:bg-[#F5E6C8] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium whitespace-nowrap shrink-0 cursor-pointer"
-                                  >
-                                    Cần làm
-                                  </button>
-                                )}
-                                {col.key !== 'in_progress' && (
-                                  <button
-                                    onClick={() => handleChangeStatus(task.id, 'in_progress')}
-                                    className="px-1.5 py-0.5 rounded bg-[#EFF6FF] dark:bg-blue-950/60 hover:bg-[#1E5AA8]/20 dark:hover:bg-blue-900/60 text-[#1E5AA8] dark:text-sky-300 font-medium whitespace-nowrap shrink-0 cursor-pointer"
-                                  >
-                                    Đang làm
-                                  </button>
-                                )}
-                                {col.key !== 'done' && (
-                                  <button
-                                    onClick={() => handleChangeStatus(task.id, 'done')}
-                                    className="px-1.5 py-0.5 rounded bg-[#FFF7ED] dark:bg-amber-950/60 hover:bg-[#F58220]/20 dark:hover:bg-amber-900/60 text-[#F58220] dark:text-amber-300 font-medium whitespace-nowrap shrink-0 cursor-pointer"
-                                  >
-                                    Xong
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Responsive Modal for Task Create / Edit (Bottom sheet on mobile, centered dialog on desktop) */}
+      {/* Modal: Create / Edit Group */}
       <ResponsiveModal
-        isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setEditingTaskId(null);
-        }}
-        title={editingTaskId ? 'Chỉnh sửa Công việc' : 'Tạo Công việc Mới'}
-        subtitle={editingTaskId ? 'Cập nhật nội dung, hạn chót và việc phụ' : 'Thêm việc cần làm vào hệ thống LifeOS'}
-        icon={
-          <img
-            src={editingTaskId ? '/icons/3d/pencil.png' : '/icons/3d/tick.png'}
-            alt="Modal Icon"
-            className="w-6 h-6 object-contain drop-shadow-xs shrink-0"
-          />
-        }
+        isOpen={isGroupModalOpen}
+        onClose={() => setIsGroupModalOpen(false)}
+        title={editingGroupId ? 'Chỉnh sửa nhóm công việc' : 'Tạo nhóm công việc mới'}
+        subtitle="Phân loại các công việc liên quan vào cùng một nhóm."
+        maxWidth="md"
+      >
+        <form onSubmit={handleSaveGroup} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Tên nhóm *
+            </label>
+            <input
+              type="text"
+              required
+              autoFocus
+              value={groupName}
+              onChange={(e) => setGroupName(e.target.value)}
+              placeholder="Ví dụ: Công việc, Dự án LifeOS, Cá nhân..."
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#0F1B30] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Mô tả ngắn (tùy chọn)
+            </label>
+            <input
+              type="text"
+              value={groupDescription}
+              onChange={(e) => setGroupDescription(e.target.value)}
+              placeholder="Mục tiêu hoặc phạm vi của nhóm này"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#0F1B30] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+              Màu nhận diện
+            </label>
+            <div className="flex flex-wrap gap-2.5">
+              {GROUP_COLORS.map((c) => (
+                <button
+                  key={c.value}
+                  type="button"
+                  onClick={() => setGroupColor(c.value)}
+                  className={`w-8 h-8 rounded-full flex items-center justify-center transition-transform cursor-pointer ${
+                    groupColor === c.value ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white scale-110' : 'hover:scale-105'
+                  }`}
+                  style={{ backgroundColor: c.value }}
+                  title={c.name}
+                >
+                  {groupColor === c.value && <Check className="w-4 h-4 text-white stroke-[3]" />}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setIsGroupModalOpen(false)}
+              className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={groupSaving || !groupName.trim()}
+              className="px-4 py-2 rounded-xl bg-[#1E5AA8] hover:bg-[#164584] disabled:opacity-50 text-white text-xs sm:text-sm font-semibold cursor-pointer"
+            >
+              {groupSaving ? 'Đang lưu...' : editingGroupId ? 'Lưu thay đổi' : 'Tạo nhóm'}
+            </button>
+          </div>
+        </form>
+      </ResponsiveModal>
+
+      {/* Modal: Create / Edit Task */}
+      <ResponsiveModal
+        isOpen={isTaskModalOpen}
+        onClose={() => setIsTaskModalOpen(false)}
+        title={editingTaskId ? 'Chỉnh sửa công việc' : 'Thêm công việc mới'}
+        subtitle="Gán vào nhóm, đặt độ ưu tiên, hạn chót và các mục con."
         maxWidth="lg"
       >
-        <form onSubmit={handleSaveModal} className="space-y-4">
-          {/* Title field */}
+        <form onSubmit={handleSaveTask} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Nhóm công việc
+              </label>
+              <select
+                value={modalGroupId}
+                onChange={(e) => setModalGroupId(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-[#0F1B30] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
+              >
+                <option value="">Chưa phân nhóm</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={String(g.id)}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Hạn hoàn thành
+              </label>
+              <input
+                type="date"
+                value={modalDueDate}
+                onChange={(e) => setModalDueDate(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-[#0F1B30] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
+              />
+            </div>
+          </div>
+
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-              Tiêu đề công việc <span className="text-rose-500">*</span>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Tiêu đề công việc *
             </label>
             <input
               type="text"
@@ -1450,132 +1441,110 @@ export default function TaskManager() {
               autoFocus
               value={modalTitle}
               onChange={(e) => setModalTitle(e.target.value)}
-              placeholder="Ví dụ: Thiết kế hệ thống dữ liệu LifeOS"
-              className="w-full px-3.5 py-2.5 rounded-xl text-sm bg-white/70 dark:bg-[#111F38] border border-[#1E5AA8]/20 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:bg-white dark:focus:bg-[#0B1528] focus:border-[#1E5AA8] dark:focus:border-sky-400 focus:ring-2 focus:ring-[#1E5AA8]/20 outline-none transition-all"
+              placeholder="Nhập tên công việc cần thực hiện..."
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#0F1B30] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
             />
           </div>
 
-          {/* Description field */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Mô tả chi tiết
             </label>
             <textarea
               rows={3}
               value={modalDescription}
               onChange={(e) => setModalDescription(e.target.value)}
-              placeholder="Mô tả mục tiêu, yêu cầu hoặc ghi chú phụ..."
-              className="w-full px-3.5 py-2 rounded-xl text-sm bg-white/70 dark:bg-[#111F38] border border-[#1E5AA8]/20 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:bg-white dark:focus:bg-[#0B1528] focus:border-[#1E5AA8] dark:focus:border-sky-400 focus:ring-2 focus:ring-[#1E5AA8]/20 outline-none resize-none transition-all"
+              placeholder="Ghi chú, đường dẫn hoặc yêu cầu cụ thể..."
+              className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-[#0F1B30] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
             />
           </div>
 
-          {/* Status & Priority Row */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Trạng thái
               </label>
               <select
                 value={modalStatus}
                 onChange={(e) => setModalStatus(e.target.value as any)}
-                className="w-full px-3.5 py-2 rounded-xl text-sm bg-white/70 dark:bg-[#111F38] border border-[#1E5AA8]/20 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-[#0B1528] focus:border-[#1E5AA8] dark:focus:border-sky-400 outline-none"
+                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#0F1B30] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
               >
-                <option value="todo">Cần làm (To Do)</option>
-                <option value="in_progress">Đang làm (In Progress)</option>
-                <option value="done">Hoàn thành (Done)</option>
+                <option value="todo">Cần làm</option>
+                <option value="in_progress">Đang làm</option>
+                <option value="done">Hoàn thành</option>
               </select>
             </div>
-
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Độ ưu tiên
               </label>
               <select
                 value={modalPriority}
                 onChange={(e) => setModalPriority(e.target.value as any)}
-                className="w-full px-3.5 py-2 rounded-xl text-sm bg-white/70 dark:bg-[#111F38] border border-[#1E5AA8]/20 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-[#0B1528] focus:border-[#1E5AA8] dark:focus:border-sky-400 outline-none"
+                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#0F1B30] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
               >
                 <option value="low">Thấp</option>
                 <option value="medium">Trung bình</option>
-                <option value="high">Ưu tiên cao</option>
-                <option value="urgent">Khẩn cấp (Urgent)</option>
+                <option value="high">Cao</option>
+                <option value="urgent">Khẩn cấp</option>
               </select>
             </div>
           </div>
 
-          {/* Due Date & Tags */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                Hạn hoàn thành (Due Date)
-              </label>
+          {/* Tags */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Thẻ (Tags)
+            </label>
+            <div className="flex gap-2">
               <input
-                type="date"
-                value={modalDueDate}
-                onChange={(e) => setModalDueDate(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-xl text-sm bg-white/70 dark:bg-[#111F38] border border-[#1E5AA8]/20 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:bg-white dark:focus:bg-[#0B1528] focus:border-[#1E5AA8] dark:focus:border-sky-400 outline-none"
+                type="text"
+                value={modalTagInput}
+                onChange={(e) => setModalTagInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addModalTag();
+                  }
+                }}
+                placeholder="Nhập tag rồi bấm Enter..."
+                className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-[#0F1B30] border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white"
               />
+              <button
+                type="button"
+                onClick={addModalTag}
+                className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                <TagIcon className="w-3.5 h-3.5" />
+              </button>
             </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                Thẻ phân loại (Tags)
-              </label>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={modalTagInput}
-                  onChange={(e) => setModalTagInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ',') {
-                      e.preventDefault();
-                      handleModalAddTag();
-                    }
-                  }}
-                  placeholder="Nhập tag và bấm thêm..."
-                  className="flex-1 px-3 py-2 rounded-xl text-xs bg-white/70 dark:bg-[#111F38] border border-[#1E5AA8]/20 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:bg-white dark:focus:bg-[#0B1528] focus:border-[#1E5AA8] dark:focus:border-sky-400 outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={handleModalAddTag}
-                  className="px-3 py-2 rounded-xl bg-[#FAF3E3] dark:bg-slate-800 hover:bg-[#F5E6C8] dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 border border-[#F5E6C8] dark:border-slate-700 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Thêm
-                </button>
+            {modalTags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {modalTags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-[#FAF3E3] dark:bg-slate-800 text-[#1E5AA8] dark:text-sky-300"
+                  >
+                    #{tag}
+                    <button
+                      type="button"
+                      onClick={() => setModalTags((prev) => prev.filter((t) => t !== tag))}
+                      className="hover:text-rose-500 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
               </div>
-            </div>
+            )}
           </div>
 
-          {/* Tag Badges list in modal */}
-          {modalTags.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {modalTags.map((tag) => (
-                <span
-                  key={tag}
-                  className="px-2.5 py-1 rounded-xl text-xs bg-[#1E5AA8]/10 dark:bg-blue-950/60 text-[#1E5AA8] dark:text-sky-300 border border-[#1E5AA8]/20 dark:border-blue-800/60 flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                >
-                  <span>#{tag}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleModalRemoveTag(tag)}
-                    className="text-[#1E5AA8] hover:text-[#174684] dark:hover:text-blue-200"
-                    aria-label={`Xóa thẻ ${tag}`}
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-
-          {/* Dynamic Subtasks Builder with scrollable list */}
-          <div className="pt-2 border-t border-[#F5E6C8] dark:border-slate-800 space-y-2.5">
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-              Danh sách việc phụ (Subtasks checklist)
+          {/* Subtasks */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Danh sách mục con (Checklist)
             </label>
-
-            {/* Subtask input bar */}
-            <div className="flex items-center gap-2">
+            <div className="flex gap-2">
               <input
                 type="text"
                 value={modalSubtaskInput}
@@ -1583,59 +1552,51 @@ export default function TaskManager() {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
-                    handleModalAddSubtask();
+                    addModalSubtask();
                   }
                 }}
-                placeholder="Thêm mục checklist phụ..."
-                className="flex-1 px-3.5 py-2 rounded-xl text-xs bg-white/70 dark:bg-[#111F38] border border-[#1E5AA8]/20 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:bg-white dark:focus:bg-[#0B1528] focus:border-[#1E5AA8] dark:focus:border-sky-400 outline-none"
+                placeholder="Thêm mục con rồi bấm Enter..."
+                className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-[#0F1B30] border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white"
               />
               <button
                 type="button"
-                onClick={() => handleModalAddSubtask()}
-                className="px-3.5 py-2 rounded-xl bg-[#1E5AA8]/10 hover:bg-[#1E5AA8]/20 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 text-[#1E5AA8] dark:text-sky-300 border border-[#1E5AA8]/25 dark:border-blue-800/60 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                onClick={addModalSubtask}
+                className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
               >
-                + Thêm việc
+                <Plus className="w-3.5 h-3.5" />
               </button>
             </div>
-
-            {/* Subtasks items with dedicated vertical scroll */}
             {modalSubtasks.length > 0 && (
-              <div className="space-y-1.5 max-h-[220px] overflow-y-auto custom-scrollbar pr-1">
-                {modalSubtasks.map((st) => (
+              <div className="mt-2 space-y-1.5">
+                {modalSubtasks.map((sub) => (
                   <div
-                    key={st.id}
-                    className="flex items-center justify-between p-2 rounded-xl bg-white/60 dark:bg-[#111F38] border border-[#F5E6C8] dark:border-slate-700 text-xs"
+                    key={sub.id}
+                    className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#0F1B30] text-xs"
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => handleModalToggleSubtask(st.id)}
-                        className={cn(
-                          'w-4 h-4 rounded flex items-center justify-center border transition-all flex-shrink-0 cursor-pointer',
-                          st.completed
-                            ? 'bg-[#1E5AA8] text-white border-[#1E5AA8]'
-                            : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-[#0B1528] text-transparent'
-                        )}
-                        aria-label="Đổi trạng thái"
-                      >
-                        <Check className="w-3 h-3 stroke-[2.5]" />
-                      </button>
-                      <span
-                        className={cn(
-                          'break-words min-w-0',
-                          st.completed ? 'text-slate-400 dark:text-slate-500 line-through' : 'text-slate-700 dark:text-slate-200'
-                        )}
-                      >
-                        {st.title}
+                    <label className="flex items-center gap-2 cursor-pointer flex-1">
+                      <input
+                        type="checkbox"
+                        checked={sub.completed}
+                        onChange={() =>
+                          setModalSubtasks((prev) =>
+                            prev.map((s) =>
+                              s.id === sub.id ? { ...s, completed: !s.completed } : s
+                            )
+                          )
+                        }
+                      />
+                      <span className={sub.completed ? 'line-through text-slate-400' : ''}>
+                        {sub.title}
                       </span>
-                    </div>
+                    </label>
                     <button
                       type="button"
-                      onClick={() => handleModalRemoveSubtask(st.id)}
-                      className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded shrink-0 cursor-pointer"
-                      aria-label="Xóa việc phụ"
+                      onClick={() =>
+                        setModalSubtasks((prev) => prev.filter((s) => s.id !== sub.id))
+                      }
+                      className="text-slate-400 hover:text-rose-500 cursor-pointer"
                     >
-                      <Trash2 className="w-3 h-3" />
+                      <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 ))}
@@ -1643,24 +1604,20 @@ export default function TaskManager() {
             )}
           </div>
 
-          {/* Modal Actions */}
-          <div className="pt-4 border-t border-[#F5E6C8] dark:border-slate-800 flex items-center justify-end gap-2.5">
+          <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => {
-                setIsModalOpen(false);
-                setEditingTaskId(null);
-              }}
-              className="px-4 py-2.5 rounded-xl bg-[#FAF3E3] dark:bg-slate-800 hover:bg-[#F5E6C8] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors border border-[#F5E6C8] dark:border-slate-700 whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => setIsTaskModalOpen(false)}
+              className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
-              Hủy bỏ
+              Hủy
             </button>
             <button
               type="submit"
               disabled={modalSaving || !modalTitle.trim()}
-              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#1E5AA8] to-[#F58220] hover:from-[#174684] hover:to-[#E06D0B] text-white text-xs font-semibold shadow-md shadow-[#F58220]/20 transition-all disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-[#1E5AA8] hover:bg-[#164584] disabled:opacity-50 text-white text-xs sm:text-sm font-semibold cursor-pointer"
             >
-              {modalSaving ? 'Đang lưu...' : editingTaskId ? 'Cập nhật' : 'Tạo mới'}
+              {modalSaving ? 'Đang lưu...' : editingTaskId ? 'Lưu thay đổi' : 'Thêm công việc'}
             </button>
           </div>
         </form>

@@ -1,8 +1,10 @@
 import { Pool, QueryResult, QueryResultRow } from 'pg';
 import {
   CREATE_EMAIL_TABLES_SQL,
+  CREATE_TASK_GROUPS_SQL,
   mapUserRow,
   mapTaskRow,
+  mapTaskGroupRow,
   mapTimelineRow,
   mapNoteRow,
   mapArticleRow,
@@ -15,11 +17,18 @@ import {
 import { DashboardStats, EmailItem, User } from '@/types/lifeos';
 
 let emailTablesEnsured = false;
+let taskGroupTablesEnsured = false;
 
 export async function ensureEmailTables(): Promise<void> {
   if (emailTablesEnsured) return;
   await query(CREATE_EMAIL_TABLES_SQL);
   emailTablesEnsured = true;
+}
+
+export async function ensureTaskGroupTables(): Promise<void> {
+  if (taskGroupTablesEnsured) return;
+  await query(CREATE_TASK_GROUPS_SQL);
+  taskGroupTablesEnsured = true;
 }
 
 export function getVietnamDateString(date: Date = new Date()): string {
@@ -227,6 +236,7 @@ export async function getDashboardStats(userId: number): Promise<DashboardStats>
 export {
   mapUserRow,
   mapTaskRow,
+  mapTaskGroupRow,
   mapTimelineRow,
   mapNoteRow,
   mapArticleRow,

@@ -12,8 +12,19 @@ export interface SubTask {
   completed: boolean;
 }
 
+export interface TaskGroup {
+  id: number;
+  name: string;
+  description: string;
+  color: string;
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Task {
   id: number;
+  groupId: number | null;
   title: string;
   description: string;
   status: 'todo' | 'in_progress' | 'done';
