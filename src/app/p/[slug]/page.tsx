@@ -81,7 +81,7 @@ export default function PublicArticlePage({
   const [error, setError] = useState<string | null>(null);
 
   // Reader Settings: Default to 'paper' (Warm Vanilla Cream theme)
-  const [theme, setTheme] = useState<ReaderTheme>('paper');
+  const [theme, setTheme] = useState<ReaderTheme>('oled');
   const [font, setFont] = useState<ReaderFont>('serif');
   const [fontSize, setFontSize] = useState<number>(19);
   const [readingProgress, setReadingProgress] = useState<number>(0);

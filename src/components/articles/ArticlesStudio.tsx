@@ -150,10 +150,10 @@ export default function ArticlesStudio() {
   const [selectedCategory, setSelectedCategory] = useState('Tất cả');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Reader Mode States: Default to 'paper' (Vanilla Cream editorial surface)
+  // Reader Mode States: Default to 'oled'
   const [mounted, setMounted] = useState(false);
   const [readingArticle, setReadingArticle] = useState<Article | null>(null);
-  const [readerTheme, setReaderTheme] = useState<ReaderTheme>('paper');
+  const [readerTheme, setReaderTheme] = useState<ReaderTheme>('oled');
   const [readerFont, setReaderFont] = useState<ReaderFont>('serif');
   const [readerFontSize, setReaderFontSize] = useState<number>(18);
   const [readerLineHeight, setReaderLineHeight] = useState<number>(1.85);
